@@ -275,15 +275,6 @@
         />
       </div>
     </div>
-    <!-- <p class="note">
-			Values within one dropdown <strong>OR</strong> together; separate filters
-			<strong>AND</strong>. Locality matches whole place names, and applies together with the date
-			to the
-			<strong>same collecting event</strong>. Country, state and collector are record-level, so they
-			are not tied to that event — a specimen collected in two countries can match a country-A
-			search with a date from its country-B visit. Some collection dates record only a year or a
-			month; a year-only date is read as 1 January, so a mid-year range will not match it.
-		</p> -->
   </fieldset>
 
   <fieldset>
@@ -293,15 +284,6 @@
       <input type="checkbox" bind:checked={q.synonyms} />
       <span>Include synonyms</span>
     </label>
-    <!-- <p class="note">
-			Suggestions come from the current snapshot. A name that is not listed can still be searched
-			for.
-		</p> -->
-    <!-- <p class="note">
-      A relationship is the record's own side of the link: <em>parasite of</em> finds the parasites,
-      <em>host of parasite</em> finds their hosts. Several on one row
-      <strong>OR</strong> together.
-    </p> -->
   </fieldset>
 
   <fieldset>
@@ -334,19 +316,6 @@
         <p class="note">Method is recorded as prose, so matching is approximate.</p>
       {/if}
     {/if}
-
-    <!-- <p class="note">
-			Results reflect what was recorded. A specimen with no result row is <strong>not</strong>
-			necessarily a negative — it may have been examined with the outcome unrecorded, or never examined.
-			<em>Not detected</em> returns only explicitly recorded negatives.
-			<a
-				href="https://handbook.arctosdb.org/best_practices/examined.html"
-				target="_blank"
-				rel="noreferrer"
-			>
-				Arctos guidance on examined/detected data
-			</a>
-		</p> -->
   </fieldset>
 
   <fieldset>

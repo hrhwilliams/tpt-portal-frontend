@@ -54,11 +54,9 @@ export function splitPipes(raw: string): string[] {
  * rank and name for each related taxon.
  */
 function decodeTaxon(raw: string): TaxonPair | null {
-  // split by `|` into rank, name, relations list, then related rank/name pairs
   const segments = splitPipes(raw).map((s) => s.trim());
   const [rank = "", name = "", rel = ""] = segments;
 
-  // further split relations list separated by `;`
   const relations = rel
     .split(";")
     .map((r) => r.trim())
@@ -104,7 +102,6 @@ function decodeAttr(raw: string): AttributePair | null {
   return { type, values, negated };
 }
 
-/** Flattens the attribute lists into one list */
 function allAttributes(q: SearchQuery): AttributePair[] {
   return [...q.detectionAttributes, ...q.otherAttributes];
 }
@@ -124,7 +121,6 @@ function putRows(p: URLSearchParams, key: string, rows: AttributePair[], op: Boo
   }
 }
 
-/** Transform a query into a shareable URL parameter list */
 export function toParams(q: SearchQuery): URLSearchParams {
   const p = new URLSearchParams();
 
@@ -220,7 +216,6 @@ export function exportParams(q: SearchQuery, tab: string, cols = q.cols): URLSea
   return toParams({ ...q, tab: tab === "records" ? "" : tab, page: 1, cols });
 }
 
-/** Transform a URL parameter list into a search query for the search form */
 export function fromParams(p: URLSearchParams): SearchQuery {
   const taxa = p
     .getAll("taxon")
@@ -346,12 +341,10 @@ export function canPickTaxon(q: SearchQuery): boolean {
   return rows.length === 1 && !!rows[0].name && rows[0].rank !== PICKED_RANK;
 }
 
-/** Check if one of the attribute rows has had `NOT` checked */
 export function hasNegatedRow(q: SearchQuery): boolean {
   return allAttributes(q).some((a) => a.negated && a.type);
 }
 
-/** Check if a search query is empty */
 export function isEmpty(q: SearchQuery): boolean {
   return !(
     q.taxa.some((t) => t.name || t.relations.length > 0 || t.related.some((r) => r.name)) ||

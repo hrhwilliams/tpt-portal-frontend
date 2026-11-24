@@ -14,8 +14,7 @@ export class SearchQueryState {
     this.#advanced = untrack(() => this.#usesAdvanced(getQuery()));
     this.#lastSent = untrack(() => toParams(getQuery()).toString());
 
-    // When a user navigates by pasting a URL, parse those params into the query
-    // state
+    // a navigation the form did not make, such as a pasted URL, replaces the query
     $effect(() => {
       const incoming = toParams(getQuery()).toString();
       if (incoming === this.#lastSent) return;
@@ -24,7 +23,6 @@ export class SearchQueryState {
       this.#lastSent = incoming;
     });
 
-    // Live search
     $effect(() => {
       const params = toParams(this.#query);
       if (params.toString() === this.#lastSent) {
@@ -44,7 +42,6 @@ export class SearchQueryState {
     });
   }
 
-  /** Whether the query uses advanced settings */
   #usesAdvanced(s: SearchQuery): boolean {
     return hasNegatedRow(s) || s.parts.some((a) => a.negated) || s.attr_op === "or" || s.method.trim() !== "";
   }
