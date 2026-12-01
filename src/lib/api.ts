@@ -1,5 +1,37 @@
 import type { Schema, Summary, Taxon } from "./types.ts";
 
+/** A failed request, as plain data so a load can return it. `id` comes with a 500 and identifies it in the server's logs. */
+export type Failure = { message: string; status?: number; id?: string };
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly id?: string,
+  ) {
+    super(message);
+  }
+
+  static async from(res: Response, fallback: string): Promise<ApiError> {
+    // an error body is JSON when the service answered, and not when a proxy did
+    const body = await res.json().catch(() => undefined);
+    return new ApiError(body?.message ?? `${fallback} (${res.status}).`, res.status, body?.id);
+  }
+}
+
+export function toFailure(e: unknown, fallback: string): Failure {
+  if (e instanceof ApiError) return { message: e.message, status: e.status, id: e.id };
+  return { message: e instanceof Error ? e.message : fallback };
+}
+
+export function reportUrl(id: string, page: string): string {
+  const body = `Error id: ${id}\nPage: ${page}\n\nWhat I was doing:\n`;
+  return (
+    "https://github.com/ArctosDB/reciprocal-relationship-portal/issues/new" +
+    `?title=${encodeURIComponent(`Internal error ${id}`)}&body=${encodeURIComponent(body)}`
+  );
+}
+
 export async function getSchema(fetch: typeof globalThis.fetch): Promise<Schema> {
   let res: Response;
 
@@ -48,11 +80,11 @@ async function searchPath(
     throw new Error(`Could not reach the search service at ${__API_BASE__}.`);
   }
 
-  const body = await res.json();
-
   if (!res.ok) {
-    throw new Error(body?.message ?? `Search failed (${res.status}).`);
+    throw await ApiError.from(res, "Search failed");
   }
+
+  const body = await res.json();
 
   const records: Record<string, unknown>[] = body.records;
 
@@ -75,12 +107,7 @@ export async function getSummary(fetch: typeof globalThis.fetch, params: URLSear
   }
 
   if (!res.ok) {
-    // an error body is JSON when the service answered, and not when a proxy did
-    const message = await res
-      .json()
-      .then((b) => b?.message)
-      .catch(() => undefined);
-    throw new Error(message ?? `Summary failed (${res.status}).`);
+    throw await ApiError.from(res, "Summary failed");
   }
 
   return (await res.json()) as Summary;

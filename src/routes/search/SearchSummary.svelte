@@ -1,5 +1,7 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
+  import type { Failure } from "$lib/api";
+  import FailureText from "$lib/components/FailureText.svelte";
   import { abbreviate } from "$lib/description";
   import { facetRows, rowKey, type Bases, type FacetRow } from "$lib/facets";
   import type { FacetValue } from "$lib/query";
@@ -20,7 +22,7 @@
     summary: Summary | null;
     /** Per facet, the summary from before its first pick; its values stay listed, grayed when no longer matched. */
     bases: Bases;
-    error: string;
+    error: Failure | null;
     exports: ExportLinks[];
     query: SearchQuery;
     /** whether a taxon value narrows the taxon row; only a search on one taxon row can be */
@@ -133,7 +135,7 @@
 {/snippet}
 
 {#if error}
-  <p class="note warn">{error}</p>
+  <p class="note warn"><FailureText failure={error} /></p>
 {:else if summary}
   {#if summary.description}
     <p class="echo">

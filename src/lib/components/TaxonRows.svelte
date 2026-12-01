@@ -1,7 +1,7 @@
 <script lang="ts">
   import MultiSelect from "./MultiSelect.svelte";
   import TaxonCombobox from "./TaxonCombobox.svelte";
-  import { NULL_TYPE } from "$lib/query";
+  import { DEFAULT_RANK, NULL_TYPE } from "$lib/query";
   import type { RelatedTaxon, Schema, TaxonPair } from "$lib/types";
 
   let { rows = $bindable(), schema }: { rows: TaxonPair[]; schema: Schema } = $props();
@@ -20,7 +20,13 @@
 
   function addRow() {
     const last = rows[rows.length - 1];
-    rows = [...rows, { rank: last?.rank ?? "", name: "", relations: [], related: [] }];
+    rows = [...rows, { rank: last?.rank || DEFAULT_RANK, name: "", relations: [], related: [] }];
+  }
+
+  // a name picked at one rank rarely exists at another
+  function setRank(row: { rank: string; name: string }, rank: string) {
+    row.rank = rank;
+    row.name = "";
   }
 
   function removeRow(i: number) {
@@ -28,7 +34,7 @@
   }
 
   function addRelated(row: TaxonPair) {
-    row.related = [...row.related, { rank: "", name: "" }];
+    row.related = [...row.related, { rank: DEFAULT_RANK, name: "" }];
   }
 
   function removeRelated(row: TaxonPair, target: RelatedTaxon) {
@@ -44,8 +50,7 @@
         <div class="pair">
           <div class="field rank">
             <label class="lbl" for="taxon-rank-{i}">Rank</label>
-            <select id="taxon-rank-{i}" bind:value={row.rank}>
-              <option value="">— choose —</option>
+            <select id="taxon-rank-{i}" bind:value={() => row.rank, (v) => setRank(row, v)}>
               {#each schema.ranks as r (r.id)}
                 <option value={r.id}>{r.label}</option>
               {/each}
@@ -78,8 +83,7 @@
             <div class="pair">
               <div class="field rank">
                 <label class="lbl" for="related-rank-{i}-{j}">Rank</label>
-                <select id="related-rank-{i}-{j}" bind:value={rel.rank}>
-                  <option value="">— choose —</option>
+                <select id="related-rank-{i}-{j}" bind:value={() => rel.rank, (v) => setRank(rel, v)}>
                   {#each schema.ranks as r (r.id)}
                     <option value={r.id}>{r.label}</option>
                   {/each}

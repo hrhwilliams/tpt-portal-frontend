@@ -4,6 +4,7 @@
   import { navigating, page } from "$app/state";
   import { berkeleyMapperConfigUrl, downloadUrl } from "$lib/api";
   import AttributeRows from "$lib/components/AttributeRows.svelte";
+  import FailureText from "$lib/components/FailureText.svelte";
   import CollectorCombobox from "$lib/components/CollectorCombobox.svelte";
   import MultiSelect from "$lib/components/MultiSelect.svelte";
   import TaxonRows from "$lib/components/TaxonRows.svelte";
@@ -346,7 +347,7 @@
   <div class="panel errors">
     <h2>This search cannot run</h2>
     <ul>
-      {#each data.errors as e (e)}<li>{e}</li>{/each}
+      {#each data.errors as e (e)}<li><FailureText failure={e} /></li>{/each}
     </ul>
   </div>
 {/if}
@@ -480,7 +481,7 @@
       {@render resultTable(data.records, data.columns)}
     {:else if openRelated}
       {#if openRelated.error}
-        <p class="note warn">{openRelated.error}</p>
+        <p class="note warn"><FailureText failure={openRelated.error} /></p>
       {:else if openRelated.records?.length}
         {@render resultTable(openRelated.records, openRelated.columns)}
       {:else}

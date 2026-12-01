@@ -15,6 +15,9 @@ import {
  */
 export const NULL_TYPE = "null";
 
+/** The rank a new or rankless taxon row takes. */
+export const DEFAULT_RANK = "scientific_name";
+
 /** Types that are allowed in the detection attribute form */
 export const DETECTION_ATTRIBUTE_TYPE_IDS = new Set(["detected", "not detected", "examined for", "not examined for"]);
 
@@ -66,7 +69,7 @@ function decodeTaxon(raw: string): TaxonPair | null {
 
   for (let i = 3; i + 1 < segments.length; i += 2) {
     if (segments[i + 1]) {
-      related.push({ rank: segments[i], name: segments[i + 1] });
+      related.push({ rank: segments[i] || DEFAULT_RANK, name: segments[i + 1] });
     }
   }
 
@@ -76,7 +79,7 @@ function decodeTaxon(raw: string): TaxonPair | null {
     return null;
   }
 
-  return { rank, name, relations, related };
+  return { rank: rank || DEFAULT_RANK, name, relations, related };
 }
 
 /**
@@ -130,7 +133,9 @@ export function toParams(q: SearchQuery): URLSearchParams {
 
   for (const t of q.taxa) {
     const rel = t.relations.filter(Boolean);
-    const related = t.related.filter((r) => r.name);
+    // the service refuses a named taxon with no rank
+    const related = t.related.filter((r) => r.name && r.rank);
+    if (t.name && !t.rank) continue;
 
     // a row with no name of its own is still a search when it names a
     // relationship or the taxon on the other side
@@ -260,7 +265,7 @@ export function fromParams(p: URLSearchParams): SearchQuery {
 export type FacetValue = { value: string; type?: string };
 
 /** The taxa facet lists records by this rank, so a picked taxon becomes a row of it. */
-const PICKED_RANK = "scientific_name";
+const PICKED_RANK = DEFAULT_RANK;
 
 const LIST_FILTERS = { countries: "countries", states: "states", collections: "guid_prefixes" } as const;
 

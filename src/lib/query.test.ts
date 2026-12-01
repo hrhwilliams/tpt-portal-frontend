@@ -158,8 +158,23 @@ describe("taxon round trip", () => {
   it("carries a relationship with no taxon at all", () => {
     const taxa = [{ rank: "", name: "", relations: ["host of parasite"], related: [] }];
     expect(toParams({ ...EMPTY_QUERY, taxa }).get("taxon")).toBe("||host of parasite");
-    expect(roundTrip(taxa)).toEqual(taxa);
+    expect(roundTrip(taxa)).toEqual([{ ...taxa[0], rank: "scientific_name" }]);
     expect(isEmpty({ ...EMPTY_QUERY, taxa })).toBe(false);
+  });
+
+  it("drops a named taxon with no rank, which the service refuses", () => {
+    const taxa = [
+      { rank: "", name: "Sorex", relations: [], related: [] },
+      { rank: "genus", name: "Myodes", relations: [], related: [{ rank: "", name: "Ixodidae" }] },
+    ];
+    expect(toParams({ ...EMPTY_QUERY, taxa }).getAll("taxon")).toEqual(["genus|Myodes"]);
+  });
+
+  it("reads a rankless taxon from a URL as a scientific name", () => {
+    const q = fromParams(new URLSearchParams("taxon=|Sorex|||Aus"));
+    expect(q.taxa).toEqual([
+      { rank: "scientific_name", name: "Sorex", relations: [], related: [{ rank: "scientific_name", name: "Aus" }] },
+    ]);
   });
 
   it("drops a row that names nothing", () => {

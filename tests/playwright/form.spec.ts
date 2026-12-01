@@ -76,6 +76,17 @@ test("a taxon row carries its own relationships", async ({ page }) => {
   await expect(page.locator('[aria-controls="taxon-relations-0-list"] .label')).toHaveText("ate");
 });
 
+test("a taxon row starts at scientific name, and a new rank clears the name", async ({ page }) => {
+  await open(page);
+
+  await page.getByRole("button", { name: "+ Add taxon" }).click();
+  await expect(page.getByLabel("Rank")).toHaveValue("scientific_name");
+
+  await page.getByLabel("Name").fill("Sorex cinereus");
+  await page.getByLabel("Rank").selectOption("genus");
+  await expect(page.getByLabel("Name")).toHaveValue("");
+});
+
 test("a taxon row carries several related taxa", async ({ page }) => {
   await open(page, "/search?taxon=genus%7CSorex%7Chost+of+parasite");
 
