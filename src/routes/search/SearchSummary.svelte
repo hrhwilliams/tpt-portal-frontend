@@ -1,35 +1,35 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
-  import type { Failure } from "$lib/api";
+  import type { Attempt } from "$lib/api";
   import FailureText from "$lib/components/FailureText.svelte";
   import { abbreviate } from "$lib/description";
   import { facetRows, rowKey, type Bases, type FacetRow } from "$lib/facets";
   import type { FacetValue } from "$lib/query";
   import type { FacetName, SearchQuery, Summary, SummaryBlock } from "$lib/types";
 
-  /** One whole table's export links, named after the tab it previews. */
-  export type ExportLinks = { label: string; csv: string; map: string };
+  /** One whole table's export links. */
+  export type ExportLinks = { csv: string; map: string };
 
   let {
-    summary,
+    summary: loaded,
     bases,
-    error,
     exports,
     query,
     taxaPickable,
     toggle,
   }: {
-    summary: Summary | null;
+    summary: Attempt<Summary>;
     /** Per facet, the summary from before its first pick; its values stay listed, grayed when no longer matched. */
     bases: Bases;
-    error: Failure | null;
-    exports: ExportLinks[];
+    /** a table's links, by its tab: `records` or a relationship */
+    exports: (tab: string) => ExportLinks;
     query: SearchQuery;
     /** whether a taxon value narrows the taxon row; only a search on one taxon row can be */
     taxaPickable: boolean;
     toggle: (facet: FacetName, v: FacetValue) => void;
   } = $props();
 
+  const summary = $derived(loaded.value);
   const related = $derived(summary?.related ?? []);
   // synonym lists opened, by their first hidden name
   const expanded = new SvelteSet<string>();
@@ -92,15 +92,13 @@
   </div>
 {/snippet}
 
-{#snippet block(title: string, b: SummaryBlock, pickable = false)}
-  {@const links = exports.find((x) => x.label === title)}
+{#snippet block(title: string, b: SummaryBlock, tab: string, pickable = false)}
+  {@const links = exports(tab)}
   <section>
     <h3>
       {title} <span class="tally">{n(b.matched)}</span>
-      {#if links}
-        <a class="link" href={links.csv} rel="external">Export as CSV</a>
-        <a class="link" href={links.map} target="_blank" rel="external noreferrer">Map in BerkeleyMapper ↗</a>
-      {/if}
+      <a class="link" href={links.csv} rel="external">Export as CSV</a>
+      <a class="link" href={links.map} target="_blank" rel="external noreferrer">Map in BerkeleyMapper ↗</a>
     </h3>
     <dl class="stats">
       <div>
@@ -134,8 +132,8 @@
   </section>
 {/snippet}
 
-{#if error}
-  <p class="note warn"><FailureText failure={error} /></p>
+{#if loaded.failure}
+  <FailureText failure={loaded.failure} />
 {:else if summary}
   {#if summary.description}
     <p class="echo">
@@ -178,9 +176,9 @@
   {#if summary.description || summary.synonyms}
     <hr />
   {/if}
-  {@render block("Records", summary.records, true)}
+  {@render block("Records", summary.records, "records", true)}
   {#each related as r (r.relation)}
-    {@render block(`${r.relation} records`, r)}
+    {@render block(`${r.relation} records`, r, r.relation)}
   {/each}
 {/if}
 
@@ -290,9 +288,6 @@
     text-align: right;
     white-space: nowrap;
     color: var(--muted);
-  }
-  .note.warn {
-    color: #b4544a;
   }
   /* a table's actions, beside its count */
   .link {

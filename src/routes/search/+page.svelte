@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tick } from "svelte";
   import { afterNavigate } from "$app/navigation";
   import { navigating, page } from "$app/state";
   import { berkeleyMapperConfigUrl, downloadUrl } from "$lib/api";
@@ -19,6 +18,7 @@
     toggleTaxon,
     type FacetValue,
   } from "$lib/query";
+  import ResultTable from "./ResultTable.svelte";
   import SearchSummary, { type ExportLinks } from "./SearchSummary.svelte";
   import { SearchQueryState } from "./query-state.svelte.ts";
   import type { FacetName, TaxonPair } from "$lib/types";
@@ -60,58 +60,10 @@
   };
   const searching = $derived(navigating.to !== null);
   // `tab` names a preview; anything else, including nothing, is the summary
+  const found = $derived(data.records?.value ?? null);
   const openRelated = $derived(data.related.find((r) => r.relation === data.query.tab) ?? null);
   const recordsOpen = $derived(data.query.tab === "records");
   const summaryOpen = $derived(!recordsOpen && !openRelated);
-  const cell = (v: unknown) => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
-  // Exact column names, not a "_guid" suffix match — the value can still be a
-  // single guid (string) or several (an array), so one link per guid either
-  // way, never one link wrapping the whole list.
-  const GUID_COLUMNS = new Set(["guid", "related_guid", "related_guids"]);
-  const guidHref = (guid: string) => `https://arctos.database.museum/guid/${guid}`;
-  const JSON_COLUMNS = new Set([
-    "relations",
-    "events",
-    "partdetail",
-    "previousidentifications",
-    "json_locality",
-    "attributedetail",
-    "media",
-    "identifiers",
-    "related_record_cache",
-    "rights",
-    "citations",
-    "media_tags",
-    "collector_agents",
-    "transactions",
-  ]);
-  // A JSON cell as table rows: an object is one row, a scalar in a list is a `value` row.
-  // Usually already parsed, but a string holding JSON is parsed too.
-  function jsonRows(v: unknown): Record<string, unknown>[] {
-    if (typeof v === "string") {
-      try {
-        v = JSON.parse(v);
-      } catch {
-        return [{ value: v }];
-      }
-    }
-    if (v == null) return [];
-    const items = Array.isArray(v) ? v : [v];
-    return items.map((x) => (x && typeof x === "object" && !Array.isArray(x) ? x : { value: x }));
-  }
-  // every key any row has, in first-seen order
-  const jsonCols = (rows: Record<string, unknown>[]) => [...new Set(rows.flatMap(Object.keys))];
-  // The one results row showing its full, un-truncated content and its JSON
-  // tables, and within those the one nested row ("row-column-nestedRow").
-  let expandedRow = $state<number | null>(null);
-  let expandedNested = $state<string | null>(null);
-  // new results mean the expanded keys point at different rows now
-  $effect(() => {
-    void data.records;
-    void data.related;
-    expandedRow = null;
-    expandedNested = null;
-  });
   // Per facet, the summary from before its first pick, so the values not picked
   // there gray out rather than vanish. Facets not picked in follow the results.
   // Any other change to the query drops them all.
@@ -128,7 +80,7 @@
   const taxaPickable = $derived(taxonBase !== null || canPickTaxon(q));
   // the live search picks the change up like any other filter edit
   function toggleFilter(facet: FacetName, v: FacetValue) {
-    bases[facet] ??= data.summary;
+    bases[facet] ??= data.summary?.value ?? null;
     if (facet === "taxa") {
       taxonBase ??= $state.snapshot(q.taxa.find((t) => t.name) ?? q.taxa[0]);
       toggleTaxon(q, v.value, taxonBase);
@@ -154,51 +106,23 @@
     );
     setTimeout(() => (copied = ""), 1500);
   }
-  // Expanding widens the clicked cell, often past the right edge, so it is
-  // scrolled to the middle; one wider than the table's view lines up on the left.
-  // Collapsing returns the table to where it was scrolled before any row expanded.
-  let leftBeforeExpand = 0;
-  async function toggleRow(i: number, e: MouseEvent) {
-    const cell = (e.target as Element).closest("td");
-    const scroller = cell?.closest(".scroll");
-    if (expandedRow === null && scroller) leftBeforeExpand = scroller.scrollLeft;
-    expandedRow = expandedRow === i ? null : i;
-    if (!cell || !scroller) return;
-
-    await tick();
-    if (expandedRow === null) {
-      scroller.scrollTo({ left: leftBeforeExpand, behavior: "smooth" });
-      return;
-    }
-
-    const c = cell.getBoundingClientRect();
-    const s = scroller.getBoundingClientRect();
-    const start = scroller.scrollLeft + c.left - s.left;
-    const left = c.width > s.width ? start : start + c.width / 2 - s.width / 2;
-    scroller.scrollTo({ left, behavior: "smooth" });
-  }
   // BerkeleyMapper's own server fetches both files, so these URLs have to be
   // publicly reachable — a localhost API base maps nothing. The config names
   // the columns of the `map` export preset, including which hold the coordinates.
-  function exportLinks(label: string, tab: string): ExportLinks {
+  function exportLinks(tab: string): ExportLinks {
     const csv = downloadUrl(exportParams(data.query, tab));
     const map =
       "https://berkeleymapper.berkeley.edu/index.html" +
       `?tabfile=${encodeURIComponent(downloadUrl(exportParams(data.query, tab, ["map"])))}` +
       `&configfile=${encodeURIComponent(berkeleyMapperConfigUrl())}`;
 
-    return { label, csv, map };
+    return { csv, map };
   }
   // the open preview's own links
-  const preview = $derived(exportLinks("", data.query.tab));
-  // every table's links, for the summary
-  const allExports = $derived([
-    exportLinks("Records", "records"),
-    ...data.related.map((r) => exportLinks(`${r.relation} records`, r.relation)),
-  ]);
+  const preview = $derived(exportLinks(data.query.tab));
   const limits = $derived(data.schema.limits);
   // the pager drives whichever tab is open
-  const shownMatched = $derived(openRelated ? openRelated.matched : data.matched);
+  const shownMatched = $derived((openRelated ? openRelated.value?.matched : found?.matched) ?? 0);
   const pageCount = $derived(Math.ceil(shownMatched / limits.page_size));
   const lastPage = $derived(Math.min(pageCount, Math.floor(limits.max_result_window / limits.page_size)));
 </script>
@@ -343,73 +267,14 @@
 
 <div id="results"></div>
 
-{#if data.errors.length}
+{#if data.records?.failure}
   <div class="panel errors">
     <h2>This search cannot run</h2>
-    <ul>
-      {#each data.errors as e (e)}<li><FailureText failure={e} /></li>{/each}
-    </ul>
+    <FailureText failure={data.records.failure} />
   </div>
 {/if}
 
-{#snippet nestedTable(rows: Record<string, unknown>[], prefix: string)}
-  {@const keys = jsonCols(rows)}
-  <table class="nested">
-    <thead
-      ><tr
-        >{#each keys as k (k)}<th>{k}</th>{/each}</tr
-      ></thead
-    >
-    <tbody>
-      {#each rows as n, i (i)}
-        {@const key = `${prefix}-${i}`}
-        <!-- its own row, so a click here must not also collapse the outer one -->
-        <tr
-          class:expanded={expandedNested === key}
-          onclick={(e) => {
-            e.stopPropagation();
-            expandedNested = expandedNested === key ? null : key;
-          }}
-          >{#each keys as k (k)}<td>{cell(n[k])}</td>{/each}</tr
-        >
-      {/each}
-    </tbody>
-  </table>
-{/snippet}
-
-{#snippet resultTable(rows: Record<string, unknown>[], cols: string[])}
-  <div class="scroll">
-    <table>
-      <thead>
-        <tr
-          >{#each cols as c (c)}<th>{c}</th>{/each}</tr
-        >
-      </thead>
-      <tbody>
-        {#each rows as hit, i (i)}
-          <tr class:expanded={expandedRow === i} onclick={(e) => toggleRow(i, e)}
-            >{#each cols as c (c)}<td
-                >{#if JSON_COLUMNS.has(c)}{@const nested = jsonRows(
-                    hit[c],
-                  )}{#if !nested.length}{:else if expandedRow === i}{@render nestedTable(
-                      nested,
-                      `${i}-${c}`,
-                    )}{:else}<span class="more"
-                      >…(click to expand {nested.length} {nested.length === 1 ? "entry" : "entries"})</span
-                    >{/if}{:else if GUID_COLUMNS.has(c) && hit[c]}{#if Array.isArray(hit[c])}{#each hit[c] as g, gi (g)}{#if gi > 0},
-                      {/if}<a href={guidHref(String(g))} target="_blank" rel="external noreferrer">{g}</a
-                      >{/each}{:else}<a href={guidHref(String(hit[c]))} target="_blank" rel="external noreferrer"
-                      >{cell(hit[c])}</a
-                    >{/if}{:else}{cell(hit[c])}{/if}</td
-              >{/each}</tr
-          >
-        {/each}
-      </tbody>
-    </table>
-  </div>
-{/snippet}
-
-{#if data.records}
+{#if found}
   <div class="panel wide" class:stale={searching}>
     <div class="tabbar">
       <div class="tabs" role="tablist">
@@ -418,7 +283,7 @@
         >
         <button type="button" role="tab" aria-selected={recordsOpen} onclick={() => queryState.setTab("records")}>
           Records
-          <span class="tally">{data.matched.toLocaleString()}</span>
+          <span class="tally">{found.matched.toLocaleString()}</span>
         </button>
         {#each data.related as r (r.relation)}
           <button
@@ -428,7 +293,7 @@
             onclick={() => queryState.setTab(r.relation)}
           >
             <em>{r.relation} records</em>
-            <span class="tally">{r.matched.toLocaleString()}</span>
+            <span class="tally">{(r.value?.matched ?? 0).toLocaleString()}</span>
           </button>
         {/each}
       </div>
@@ -455,7 +320,7 @@
     {#if !summaryOpen}
       <h2>
         {shownMatched.toLocaleString()} result{shownMatched === 1 ? "" : "s"}
-        {#if data.records.length}
+        {#if found.records.length}
           <a class="csv" href={preview.csv}>Export as CSV</a>
           <a class="csv" href={preview.map} target="_blank" rel="noreferrer">Map in BerkeleyMapper ↗</a>
         {/if}
@@ -467,29 +332,28 @@
       {/if}
     {/if}
 
-    {#if summaryOpen}
+    {#if summaryOpen && data.summary}
       <SearchSummary
         summary={data.summary}
         {bases}
-        error={data.summaryError}
-        exports={allExports}
+        exports={exportLinks}
         query={q}
         {taxaPickable}
         toggle={toggleFilter}
       />
-    {:else if recordsOpen && data.records.length}
-      {@render resultTable(data.records, data.columns)}
+    {:else if recordsOpen && found.records.length}
+      <ResultTable rows={found.records} columns={found.columns} />
     {:else if openRelated}
-      {#if openRelated.error}
-        <p class="note warn"><FailureText failure={openRelated.error} /></p>
-      {:else if openRelated.records?.length}
-        {@render resultTable(openRelated.records, openRelated.columns)}
+      {#if openRelated.failure}
+        <FailureText failure={openRelated.failure} />
+      {:else if openRelated.value.records.length}
+        <ResultTable rows={openRelated.value.records} columns={openRelated.value.columns} />
       {:else}
         <p class="note">Nothing is related to these records by that relationship.</p>
       {/if}
     {/if}
   </div>
-{:else if data.submitted && !data.errors.length}
+{:else if data.submitted && !data.records}
   <div class="panel">
     <p>No filters set.</p>
   </div>
@@ -604,49 +468,5 @@
     color: var(--muted);
     font-weight: 400;
     font-size: 0.85em;
-  }
-  .scroll {
-    overflow-x: auto;
-  }
-  table {
-    border-collapse: collapse;
-    font-size: 0.8rem;
-    white-space: nowrap;
-  }
-  th,
-  td {
-    border: 1px solid var(--line);
-    padding: 0.25rem 0.5rem;
-    text-align: left;
-    vertical-align: top;
-    max-width: 40ch;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  /* wraps within the same column width — the row grows to fit, nothing else does */
-  tr.expanded > td {
-    white-space: normal;
-    overflow: visible;
-    overflow-wrap: anywhere;
-  }
-  th {
-    background: var(--bg);
-  }
-  /* the nested table fills the cell; its outer edges merge into the cell's border */
-  td:has(> .nested) {
-    max-width: none;
-    padding: 0;
-  }
-  .nested {
-    font-size: 0.75rem;
-    width: 100%;
-    border-style: hidden;
-  }
-  .more {
-    color: var(--muted);
-    cursor: pointer;
-  }
-  tbody tr:hover {
-    background: var(--accent-soft);
   }
 </style>

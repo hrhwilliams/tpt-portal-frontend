@@ -5,7 +5,15 @@
   let { failure }: { failure: Failure } = $props();
 </script>
 
-{failure.message}
-{#if failure.id}
-  <a href={reportUrl(failure.id, page.url.href)} target="_blank" rel="external noreferrer">Report this</a>
-{/if}
+<p class="failure">
+  {failure.message}
+  {#if failure.id}
+    <a href={reportUrl(failure.id, page.url.href)} target="_blank" rel="external noreferrer">Report this</a>
+  {/if}
+</p>
+
+<style>
+  .failure {
+    color: #b4544a;
+  }
+</style>

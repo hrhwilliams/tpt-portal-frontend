@@ -4,12 +4,19 @@ import { resolve } from "$app/paths";
 import { hasNegatedRow, toParams } from "$lib/query";
 import { EMPTY_QUERY, type SearchQuery } from "$lib/types";
 
+export type Navigate = (search: string, opts?: Parameters<typeof goto>[1]) => Promise<void>;
+
 export class SearchQueryState {
   #query = $state<SearchQuery>(EMPTY_QUERY);
   #advanced = $state(false);
   #lastSent: string;
+  #goto: Navigate;
 
-  constructor(getQuery: () => SearchQuery) {
+  constructor(
+    getQuery: () => SearchQuery,
+    navigate: Navigate = (search, opts) => goto(resolve(`/search?${search}`), opts),
+  ) {
+    this.#goto = navigate;
     this.#query = untrack(() => structuredClone(getQuery()));
     this.#advanced = untrack(() => this.#usesAdvanced(getQuery()));
     this.#lastSent = untrack(() => toParams(getQuery()).toString());
@@ -50,7 +57,7 @@ export class SearchQueryState {
     this.#query.page = Number(params.get("page") ?? 1) || 1;
     this.#lastSent = params.toString();
 
-    return goto(resolve(`/search?${this.#lastSent}`), opts);
+    return this.#goto(this.#lastSent, opts);
   }
 
   /** Sends the query now rather than after the live search's delay; resolves once the results are shown. */

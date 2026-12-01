@@ -12,6 +12,7 @@ import {
   togglePick,
   toggleTaxon,
 } from "./query.ts";
+import { filterKey } from "./facets.ts";
 import { EMPTY_QUERY, type SearchQuery, type TaxonPair } from "./types.ts";
 
 /** Names chosen to collide with the delimiter, the escape, or both. */
@@ -168,6 +169,7 @@ describe("taxon round trip", () => {
       { rank: "genus", name: "Myodes", relations: [], related: [{ rank: "", name: "Ixodidae" }] },
     ];
     expect(toParams({ ...EMPTY_QUERY, taxa }).getAll("taxon")).toEqual(["genus|Myodes"]);
+    expect(isEmpty({ ...EMPTY_QUERY, taxa: [taxa[0]] })).toBe(true);
   });
 
   it("reads a rankless taxon from a URL as a scientific name", () => {
@@ -276,6 +278,47 @@ describe("none relationship", () => {
     const p = toParams({ ...EMPTY_QUERY, taxa });
     expect(p.get("taxon")).toBe("genus|Sorex|null");
     expect(fromParams(p).taxa).toEqual(taxa);
+  });
+
+  it("carries no related taxa, from the form or a URL", () => {
+    const taxa = [{ rank: "genus", name: "Sorex", relations: ["null"], related: [{ rank: "genus", name: "Ixodes" }] }];
+    expect(toParams({ ...EMPTY_QUERY, taxa }).get("taxon")).toBe("genus|Sorex|null");
+    expect(fromParams(new URLSearchParams("taxon=genus|Sorex|null|genus|Ixodes")).taxa).toEqual([
+      { ...taxa[0], related: [] },
+    ]);
+  });
+});
+
+describe("a whole query's round trip", () => {
+  const queries: SearchQuery[] = [
+    { ...EMPTY_QUERY, taxa: [{ rank: "", name: "Sorex", relations: [], related: [] }] },
+    {
+      ...EMPTY_QUERY,
+      taxa: [
+        { rank: "genus", name: "Sorex", relations: ["host of parasite", ""], related: [{ rank: "", name: "Aus" }] },
+        { rank: "genus", name: "", relations: [], related: [] },
+      ],
+      detectionAttributes: [{ type: "detected", values: ["Borrelia"], negated: true }],
+      method: "PCR",
+      parts: [{ type: "part_name", values: ["tissue"], negated: false }],
+      countries: ["Canada"],
+      cols: ["guid"],
+      tab: "records",
+      page: 3,
+    },
+  ];
+
+  it("sends a URL that reads back to itself", () => {
+    for (const q of queries) {
+      const sent = toParams(q).toString();
+      expect(toParams(fromParams(new URLSearchParams(sent))).toString()).toBe(sent);
+    }
+  });
+
+  it("is empty exactly when it sends no filter", () => {
+    for (const q of [...queries, EMPTY_QUERY]) {
+      expect(isEmpty(q)).toBe(filterKey(q) === "");
+    }
   });
 });
 

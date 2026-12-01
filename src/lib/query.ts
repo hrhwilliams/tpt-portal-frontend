@@ -53,33 +53,33 @@ export function splitPipes(raw: string): string[] {
 }
 
 /**
+ * The row as the service gets it, or null when it searches nothing. The service
+ * refuses a named taxon with no rank; "none" relates to nothing, so it has no
+ * related taxa; and a row with no name of its own is still a search when it
+ * names a relationship or the taxon on the other side.
+ */
+function searchable(t: TaxonPair): TaxonPair | null {
+  if (t.name && !t.rank) return null;
+  const relations = t.relations.filter(Boolean);
+  const related = relations.includes(NULL_TYPE) ? [] : t.related.filter((r) => r.name && r.rank);
+  if (!t.name && !relations.length && !related.length) return null;
+  return { ...t, relations, related };
+}
+
+/**
  * `rank|name`, `rank|name|relation; relation`, or that followed by a related
  * rank and name for each related taxon.
  */
 function decodeTaxon(raw: string): TaxonPair | null {
   const segments = splitPipes(raw).map((s) => s.trim());
   const [rank = "", name = "", rel = ""] = segments;
-
-  const relations = rel
-    .split(";")
-    .map((r) => r.trim())
-    .filter(Boolean);
-
   const related: RelatedTaxon[] = [];
 
   for (let i = 3; i + 1 < segments.length; i += 2) {
-    if (segments[i + 1]) {
-      related.push({ rank: segments[i] || DEFAULT_RANK, name: segments[i + 1] });
-    }
+    related.push({ rank: segments[i] || DEFAULT_RANK, name: segments[i + 1] });
   }
 
-  // a row with no name of its own is still a search when it names a
-  // relationship or the taxon on the other side
-  if (!name && !related.length && !relations.length) {
-    return null;
-  }
-
-  return { rank: rank || DEFAULT_RANK, name, relations, related };
+  return searchable({ rank: rank || DEFAULT_RANK, name, relations: rel.split(";").map((r) => r.trim()), related });
 }
 
 /**
@@ -131,22 +131,15 @@ export function toParams(q: SearchQuery): URLSearchParams {
     if (v && v.trim()) p.set(k, v.trim());
   };
 
-  for (const t of q.taxa) {
-    const rel = t.relations.filter(Boolean);
-    // the service refuses a named taxon with no rank
-    const related = t.related.filter((r) => r.name && r.rank);
-    if (t.name && !t.rank) continue;
-
-    // a row with no name of its own is still a search when it names a
-    // relationship or the taxon on the other side
-    if (!t.name && !related.length && !rel.length) continue;
+  for (const t of q.taxa.map(searchable)) {
+    if (!t) continue;
     const segments = [escapePipes(t.rank), escapePipes(t.name)];
 
-    if (rel.length || related.length) {
-      segments.push(rel.map(escapePipes).join("; "));
+    if (t.relations.length || t.related.length) {
+      segments.push(t.relations.map(escapePipes).join("; "));
     }
 
-    for (const r of related) {
+    for (const r of t.related) {
       segments.push(escapePipes(r.rank), escapePipes(r.name));
     }
 
@@ -342,7 +335,7 @@ export function toggleTaxon(q: SearchQuery, name: string, original: TaxonPair) {
 
 /** Whether the taxa facet can narrow this query: it searches one taxon row, named, and not already a picked name. */
 export function canPickTaxon(q: SearchQuery): boolean {
-  const rows = q.taxa.filter((t) => t.name || t.relations.length || t.related.some((r) => r.name));
+  const rows = q.taxa.map(searchable).filter((t) => t !== null);
   return rows.length === 1 && !!rows[0].name && rows[0].rank !== PICKED_RANK;
 }
 
@@ -352,7 +345,7 @@ export function hasNegatedRow(q: SearchQuery): boolean {
 
 export function isEmpty(q: SearchQuery): boolean {
   return !(
-    q.taxa.some((t) => t.name || t.relations.length > 0 || t.related.some((r) => r.name)) ||
+    q.taxa.some(searchable) ||
     q.guid_prefixes.length > 0 ||
     allAttributes(q).some((a) => a.type) ||
     q.parts.some((a) => a.type) ||

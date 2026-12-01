@@ -3,25 +3,33 @@ import type { Schema, Summary, Taxon } from "./types.ts";
 /** A failed request, as plain data so a load can return it. `id` comes with a 500 and identifies it in the server's logs. */
 export type Failure = { message: string; status?: number; id?: string };
 
+/** What every request to the service throws, however it failed. */
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status?: number,
     readonly id?: string,
+    cause?: unknown,
   ) {
-    super(message);
+    super(message, { cause });
   }
 
-  static async from(res: Response, fallback: string): Promise<ApiError> {
-    // an error body is JSON when the service answered, and not when a proxy did
-    const body = await res.json().catch(() => undefined);
-    return new ApiError(body?.message ?? `${fallback} (${res.status}).`, res.status, body?.id);
+  get failure(): Failure {
+    return { message: this.message, status: this.status, id: this.id };
   }
 }
 
-export function toFailure(e: unknown, fallback: string): Failure {
-  if (e instanceof ApiError) return { message: e.message, status: e.status, id: e.id };
-  return { message: e instanceof Error ? e.message : fallback };
+/** A request's answer, or the failure to show in its place. Anything but an ApiError is a bug, and propagates. */
+export type Attempt<T> = { value: T; failure: null } | { value: null; failure: Failure };
+
+export function attempt<T>(p: Promise<T>): Promise<Attempt<T>> {
+  return p.then(
+    (value) => ({ value, failure: null }),
+    (e) => {
+      if (!(e instanceof ApiError)) throw e;
+      return { value: null, failure: e.failure };
+    },
+  );
 }
 
 export function reportUrl(id: string, page: string): string {
@@ -32,20 +40,32 @@ export function reportUrl(id: string, page: string): string {
   );
 }
 
-export async function getSchema(fetch: typeof globalThis.fetch): Promise<Schema> {
+/** One service request's JSON. */
+async function request<T>(fetch: typeof globalThis.fetch, path: string, init?: RequestInit): Promise<T> {
   let res: Response;
 
   try {
-    res = await fetch(`${__API_BASE__}/schema`);
-  } catch {
-    throw new Error(`Could not load the search form from ${__API_BASE__}.`);
+    res = await fetch(`${__API_BASE__}/${path}`, init);
+  } catch (e) {
+    throw new ApiError(`Could not reach the search service at ${__API_BASE__}.`, undefined, undefined, e);
   }
+
+  // the service answers in JSON, a proxy in front of it may not
+  const body = await res.json().catch(() => undefined);
 
   if (!res.ok) {
-    throw new Error(`Could not load the search form from ${__API_BASE__}.`);
+    throw new ApiError(body?.message ?? `The search service failed (${res.status}).`, res.status, body?.id);
   }
 
-  return (await res.json()) as Schema;
+  if (body === undefined) {
+    throw new ApiError("The search service sent an answer that could not be read.", res.status);
+  }
+
+  return body;
+}
+
+export function getSchema(fetch: typeof globalThis.fetch): Promise<Schema> {
+  return request(fetch, "schema");
 }
 
 export type SearchResult = {
@@ -55,62 +75,32 @@ export type SearchResult = {
   matched: number;
 };
 
-export async function search(fetch: typeof globalThis.fetch, params: URLSearchParams): Promise<SearchResult> {
-  return searchPath(fetch, "search", params);
-}
-
 /**
- * The records the matched records are related to. Same query, same envelope,
- * paged on its own.
+ * `search` is the matched records; `relations` the records they are related
+ * to, by the relationship `tab` names. Same query, same envelope, paged on its own.
  */
-export async function searchRelations(fetch: typeof globalThis.fetch, params: URLSearchParams): Promise<SearchResult> {
-  return searchPath(fetch, "relations", params);
-}
-
-async function searchPath(
+export async function search(
   fetch: typeof globalThis.fetch,
-  path: string,
+  path: "search" | "relations",
   params: URLSearchParams,
 ): Promise<SearchResult> {
-  let res: Response;
-
-  try {
-    res = await fetch(`${__API_BASE__}/${path}?${params}`);
-  } catch {
-    throw new Error(`Could not reach the search service at ${__API_BASE__}.`);
-  }
-
-  if (!res.ok) {
-    throw await ApiError.from(res, "Search failed");
-  }
-
-  const body = await res.json();
-
-  const records: Record<string, unknown>[] = body.records;
+  const body = await request<{
+    records: Record<string, unknown>[];
+    column_order?: string[];
+    summary: { matched: number };
+  }>(fetch, `${path}?${params}`);
 
   return {
-    records,
+    records: body.records,
     // older responses have no column_order; fall back to the record's own key order
-    columns: body.column_order ?? Object.keys(records[0] ?? {}),
+    columns: body.column_order ?? Object.keys(body.records[0] ?? {}),
     matched: body.summary.matched,
   };
 }
 
 /** Statistics over the whole result set; same query parameters as `/api/search`, no paging. */
-export async function getSummary(fetch: typeof globalThis.fetch, params: URLSearchParams): Promise<Summary> {
-  let res: Response;
-
-  try {
-    res = await fetch(`${__API_BASE__}/summary?${params}`);
-  } catch {
-    throw new Error(`Could not reach the search service at ${__API_BASE__}.`);
-  }
-
-  if (!res.ok) {
-    throw await ApiError.from(res, "Summary failed");
-  }
-
-  return (await res.json()) as Summary;
+export function getSummary(fetch: typeof globalThis.fetch, params: URLSearchParams): Promise<Summary> {
+  return request(fetch, `summary?${params}`);
 }
 
 export async function getTaxa(
@@ -119,17 +109,10 @@ export async function getTaxa(
   opts: { rank?: string; signal?: AbortSignal } = {},
 ): Promise<Taxon[]> {
   const rankParam = opts.rank ? `&rank=${encodeURIComponent(opts.rank)}` : "";
-
-  const res = await fetch(`${__API_BASE__}/taxa?q=${encodeURIComponent(q)}&limit=10${rankParam}`, {
+  const body = await request<{ matches: Taxon[] }>(fetch, `taxa?q=${encodeURIComponent(q)}&limit=10${rankParam}`, {
     signal: opts.signal,
   });
-
-  if (!res.ok) {
-    throw new Error(`Taxa lookup failed (${res.status}).`);
-  }
-
-  const body = await res.json();
-  return body.matches as Taxon[];
+  return body.matches;
 }
 
 export function downloadUrl(params: URLSearchParams): string {
