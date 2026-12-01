@@ -3,30 +3,21 @@
   import type { Attempt } from "$lib/api";
   import FailureText from "$lib/components/FailureText.svelte";
   import { abbreviate } from "$lib/description";
-  import { facetRows, rowKey, type Bases, type FacetRow } from "$lib/facets";
-  import type { FacetValue } from "$lib/query";
-  import type { FacetName, SearchQuery, Summary, SummaryBlock } from "$lib/types";
-
-  /** One whole table's export links. */
-  export type ExportLinks = { csv: string; map: string };
+  import { facetRows, rowKey, type FacetRow } from "$lib/facets";
+  import type { FacetName, Summary, SummaryBlock } from "$lib/types";
+  import type { FacetPicks } from "./facet-picks.svelte";
+  import type { ExportLinks } from "./open-table";
 
   let {
     summary: loaded,
-    bases,
     exports,
-    query,
-    taxaPickable,
-    toggle,
+    picks,
   }: {
     summary: Attempt<Summary>;
-    /** Per facet, the summary from before its first pick; its values stay listed, grayed when no longer matched. */
-    bases: Bases;
     /** a table's links, by its tab: `records` or a relationship */
     exports: (tab: string) => ExportLinks;
-    query: SearchQuery;
-    /** whether a taxon value narrows the taxon row; only a search on one taxon row can be */
-    taxaPickable: boolean;
-    toggle: (facet: FacetName, v: FacetValue) => void;
+    /** picks the matched records' facet values into the filters */
+    picks: FacetPicks;
   } = $props();
 
   const summary = $derived(loaded.value);
@@ -72,7 +63,7 @@
                       class="pick"
                       aria-pressed={!!r.picked}
                       title={r.picked ? "Remove from the filter" : "Add to the filter"}
-                      onclick={() => toggle(filter, r)}
+                      onclick={() => picks.toggle(filter, r)}
                     >
                       {label(r)}
                     </button>
@@ -106,14 +97,6 @@
         <dd>{n(b.distinct.taxa)}</dd>
       </div>
       <div>
-        <dt>Localities</dt>
-        <dd>{n(b.distinct.localities)}</dd>
-      </div>
-      <div>
-        <dt>Collectors</dt>
-        <dd>{n(b.distinct.collectors)}</dd>
-      </div>
-      <div>
         <dt>Collected</dt>
         <dd>{years(b)}</dd>
       </div>
@@ -121,9 +104,8 @@
     <div class="facets">
       {#each COLUMNS as [name, title] (name)}
         {@const rows = b.facets[name]}
-        {#if pickable && (name !== "taxa" || taxaPickable)}
-          {@const base = bases[name]?.records.facets[name]}
-          {@render facet(title, facetRows(rows, { query, facet: name, base }), name)}
+        {#if pickable && picks.pickable(name)}
+          {@render facet(title, picks.rows(name, rows), name)}
         {:else}
           {@render facet(title, facetRows(rows))}
         {/if}

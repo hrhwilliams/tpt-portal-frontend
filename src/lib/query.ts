@@ -182,29 +182,21 @@ export function toParams(q: SearchQuery): URLSearchParams {
   return p;
 }
 
-const without = (p: URLSearchParams, key: string) => {
-  const copy = new URLSearchParams(p);
-  copy.delete(key);
-  return copy;
-};
-
 /**
- * The service requests behind a search URL, one per table. `tab` is the page's,
+ * The service requests behind a search, one per table. `tab` is the page's,
  * except that the relations endpoint reads it as the one relationship to
  * follow. `page` belongs to whichever table is open; the summary has none.
  */
-export function requestParams(url: URLSearchParams, relations: string[]) {
-  const tab = url.get("tab") ?? "";
-  const base = without(url, "tab");
+export function requestParams(q: SearchQuery, relations: string[]) {
+  const pageOf = (tab: string) => (q.tab === tab ? q.page : 1);
 
   return {
-    summary: without(base, "page"),
-    records: relations.includes(tab) ? without(base, "page") : base,
-    related: relations.map((relation) => {
-      const params = relation === tab ? new URLSearchParams(base) : without(base, "page");
-      params.set("tab", relation);
-      return { relation, params };
-    }),
+    summary: toParams({ ...q, tab: "", page: 1 }),
+    records: toParams({ ...q, tab: "", page: relations.includes(q.tab) ? 1 : q.page }),
+    related: relations.map((relation) => ({
+      relation,
+      params: toParams({ ...q, tab: relation, page: pageOf(relation) }),
+    })),
   };
 }
 
@@ -333,10 +325,17 @@ export function toggleTaxon(q: SearchQuery, name: string, original: TaxonPair) {
     : [structuredClone(original)];
 }
 
-/** Whether the taxa facet can narrow this query: it searches one taxon row, named, and not already a picked name. */
+/**
+ * Whether the taxa facet can pick names in this query: it searches one named
+ * taxon row above the picked rank, or several picked names that share one
+ * row's relationships and related taxa, as a reloaded pick leaves them.
+ */
 export function canPickTaxon(q: SearchQuery): boolean {
   const rows = q.taxa.map(searchable).filter((t) => t !== null);
-  return rows.length === 1 && !!rows[0].name && rows[0].rank !== PICKED_RANK;
+  const links = (t: TaxonPair) => JSON.stringify([t.relations, t.related]);
+
+  if (rows.length === 1) return !!rows[0].name && rows[0].rank !== PICKED_RANK;
+  return rows.length > 1 && rows.every((t) => t.rank === PICKED_RANK && t.name && links(t) === links(rows[0]));
 }
 
 export function hasNegatedRow(q: SearchQuery): boolean {

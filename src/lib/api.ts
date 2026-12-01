@@ -62,7 +62,7 @@ async function request<T>(fetch: typeof globalThis.fetch, path: string, init?: R
   }
 
   if (body === undefined) {
-    throw new ApiError("The search service sent an answer that could not be read.", res.status);
+    throw new ApiError("The search service sent an answer that could not be read.");
   }
 
   return body;

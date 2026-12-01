@@ -32,7 +32,7 @@ export const load: PageLoad = async ({ url, fetch }) => {
     return { query, submitted, records: null, related: [], summary: null };
   }
 
-  const requests = requestParams(url.searchParams, relations);
+  const requests = requestParams(query, relations);
   // ponytail: fetches a full first page of every tab just for its count;
   // the service has no count-only request
   const [records, summary, related] = await Promise.all([

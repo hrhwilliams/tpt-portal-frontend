@@ -1,27 +1,17 @@
 <script lang="ts">
   import { afterNavigate } from "$app/navigation";
   import { navigating, page } from "$app/state";
-  import { berkeleyMapperConfigUrl, downloadUrl } from "$lib/api";
   import AttributeRows from "$lib/components/AttributeRows.svelte";
   import FailureText from "$lib/components/FailureText.svelte";
   import CollectorCombobox from "$lib/components/CollectorCombobox.svelte";
   import MultiSelect from "$lib/components/MultiSelect.svelte";
   import TaxonRows from "$lib/components/TaxonRows.svelte";
-  import { filterKey, type Bases } from "$lib/facets";
-  import {
-    DETECTION_ATTRIBUTE_TYPE_IDS,
-    NULL_TYPE,
-    canPickTaxon,
-    exportParams,
-    hasNegatedRow,
-    togglePick,
-    toggleTaxon,
-    type FacetValue,
-  } from "$lib/query";
+  import { DETECTION_ATTRIBUTE_TYPE_IDS, NULL_TYPE, hasNegatedRow } from "$lib/query";
   import ResultTable from "./ResultTable.svelte";
-  import SearchSummary, { type ExportLinks } from "./SearchSummary.svelte";
+  import SearchSummary from "./SearchSummary.svelte";
+  import { exportLinks, openTable } from "./open-table";
+  import { FacetPicks } from "./facet-picks.svelte.ts";
   import { SearchQueryState } from "./query-state.svelte.ts";
-  import type { FacetName, TaxonPair } from "$lib/types";
   import type { PageData } from "./$types";
 
   let { data }: { data: PageData } = $props();
@@ -59,36 +49,10 @@
     q.cols = isDefault ? [] : v;
   };
   const searching = $derived(navigating.to !== null);
-  // `tab` names a preview; anything else, including nothing, is the summary
-  const found = $derived(data.records?.value ?? null);
-  const openRelated = $derived(data.related.find((r) => r.relation === data.query.tab) ?? null);
-  const recordsOpen = $derived(data.query.tab === "records");
-  const summaryOpen = $derived(!recordsOpen && !openRelated);
-  // Per facet, the summary from before its first pick, so the values not picked
-  // there gray out rather than vanish. Facets not picked in follow the results.
-  // Any other change to the query drops them all.
-  let bases = $state<Bases>({});
-  // the taxon row from before the first taxa pick, restored when the last is taken out
-  let taxonBase = $state.raw<TaxonPair | null>(null);
-  let pickedKey = "";
-  $effect(() => {
-    if (filterKey(q) !== pickedKey) {
-      bases = {};
-      taxonBase = null;
-    }
-  });
-  const taxaPickable = $derived(taxonBase !== null || canPickTaxon(q));
-  // the live search picks the change up like any other filter edit
-  function toggleFilter(facet: FacetName, v: FacetValue) {
-    bases[facet] ??= data.summary?.value ?? null;
-    if (facet === "taxa") {
-      taxonBase ??= $state.snapshot(q.taxa.find((t) => t.name) ?? q.taxa[0]);
-      toggleTaxon(q, v.value, taxonBase);
-    } else {
-      togglePick(q, facet, v);
-    }
-    pickedKey = filterKey(q);
-  }
+  const picks = new FacetPicks(
+    () => queryState.query,
+    () => data.summary?.value ?? null,
+  );
   // A search opened from outside the site (a link in a paper, a bookmark) lands
   // on its results. A reload or Back keeps the scroll the browser restores.
   afterNavigate(({ type }) => {
@@ -106,25 +70,7 @@
     );
     setTimeout(() => (copied = ""), 1500);
   }
-  // BerkeleyMapper's own server fetches both files, so these URLs have to be
-  // publicly reachable — a localhost API base maps nothing. The config names
-  // the columns of the `map` export preset, including which hold the coordinates.
-  function exportLinks(tab: string): ExportLinks {
-    const csv = downloadUrl(exportParams(data.query, tab));
-    const map =
-      "https://berkeleymapper.berkeley.edu/index.html" +
-      `?tabfile=${encodeURIComponent(downloadUrl(exportParams(data.query, tab, ["map"])))}` +
-      `&configfile=${encodeURIComponent(berkeleyMapperConfigUrl())}`;
-
-    return { csv, map };
-  }
-  // the open preview's own links
-  const preview = $derived(exportLinks(data.query.tab));
   const limits = $derived(data.schema.limits);
-  // the pager drives whichever tab is open
-  const shownMatched = $derived((openRelated ? openRelated.value?.matched : found?.matched) ?? 0);
-  const pageCount = $derived(Math.ceil(shownMatched / limits.page_size));
-  const lastPage = $derived(Math.min(pageCount, Math.floor(limits.max_result_window / limits.page_size)));
 </script>
 
 <svelte:head><title>Search specimens — Arctos reciprocal relationship portal</title></svelte:head>
@@ -274,22 +220,28 @@
   </div>
 {/if}
 
-{#if found}
+{#if data.records?.value}
+  {@const open = openTable(data.query, data.records, data.related, limits)}
   <div class="panel wide" class:stale={searching}>
     <div class="tabbar">
       <div class="tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={summaryOpen} onclick={() => queryState.setTab("")}
+        <button type="button" role="tab" aria-selected={open.kind === "summary"} onclick={() => queryState.setTab("")}
           >Summary</button
         >
-        <button type="button" role="tab" aria-selected={recordsOpen} onclick={() => queryState.setTab("records")}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={open.kind === "records"}
+          onclick={() => queryState.setTab("records")}
+        >
           Records
-          <span class="tally">{found.matched.toLocaleString()}</span>
+          <span class="tally">{data.records.value.matched.toLocaleString()}</span>
         </button>
         {#each data.related as r (r.relation)}
           <button
             type="button"
             role="tab"
-            aria-selected={openRelated === r}
+            aria-selected={data.query.tab === r.relation}
             onclick={() => queryState.setTab(r.relation)}
           >
             <em>{r.relation} records</em>
@@ -297,60 +249,51 @@
           </button>
         {/each}
       </div>
-      {#if !summaryOpen && lastPage > 1}
+      {#if open.kind !== "summary" && open.lastPage > 1}
         <nav class="pager">
           <button type="button" disabled={data.query.page <= 1} onclick={() => queryState.goPage(data.query.page - 1)}
             >← Previous</button
           >
           <span>
-            Page {data.query.page.toLocaleString()} of {lastPage.toLocaleString()}
+            Page {data.query.page.toLocaleString()} of {open.lastPage.toLocaleString()}
           </span>
           <button
             type="button"
-            disabled={data.query.page >= lastPage}
+            disabled={data.query.page >= open.lastPage}
             onclick={() => queryState.goPage(data.query.page + 1)}>Next →</button
           >
         </nav>
-      {:else if summaryOpen}
+      {:else if open.kind === "summary"}
         <button type="button" onclick={copyUrl}>{copied || "Copy search URL"}</button>
       {/if}
     </div>
 
     <!-- the summary states its own counts -->
-    {#if !summaryOpen}
+    {#if open.kind !== "summary"}
       <h2>
-        {shownMatched.toLocaleString()} result{shownMatched === 1 ? "" : "s"}
-        {#if found.records.length}
-          <a class="csv" href={preview.csv}>Export as CSV</a>
-          <a class="csv" href={preview.map} target="_blank" rel="noreferrer">Map in BerkeleyMapper ↗</a>
+        {open.matched.toLocaleString()} result{open.matched === 1 ? "" : "s"}
+        {#if open.matched}
+          <a class="csv" href={open.exports.csv} rel="external">Export as CSV</a>
+          <a class="csv" href={open.exports.map} target="_blank" rel="external noreferrer">Map in BerkeleyMapper ↗</a>
         {/if}
       </h2>
-      {#if pageCount > lastPage}
+      {#if open.truncated}
         <p class="note">
           Only the first {limits.max_result_window.toLocaleString()} results can be browsed. Narrow the search, or export.
         </p>
       {/if}
     {/if}
 
-    {#if summaryOpen && data.summary}
-      <SearchSummary
-        summary={data.summary}
-        {bases}
-        exports={exportLinks}
-        query={q}
-        {taxaPickable}
-        toggle={toggleFilter}
-      />
-    {:else if recordsOpen && found.records.length}
-      <ResultTable rows={found.records} columns={found.columns} />
-    {:else if openRelated}
-      {#if openRelated.failure}
-        <FailureText failure={openRelated.failure} />
-      {:else if openRelated.value.records.length}
-        <ResultTable rows={openRelated.value.records} columns={openRelated.value.columns} />
-      {:else}
-        <p class="note">Nothing is related to these records by that relationship.</p>
+    {#if open.kind === "summary"}
+      {#if data.summary}
+        <SearchSummary summary={data.summary} exports={(tab) => exportLinks(data.query, tab)} {picks} />
       {/if}
+    {:else if open.table.failure}
+      <FailureText failure={open.table.failure} />
+    {:else if open.table.value.records.length}
+      <ResultTable rows={open.table.value.records} columns={open.table.value.columns} />
+    {:else if open.kind === "related"}
+      <p class="note">Nothing is related to these records by that relationship.</p>
     {/if}
   </div>
 {:else if data.submitted && !data.records}

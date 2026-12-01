@@ -323,7 +323,7 @@ describe("a whole query's round trip", () => {
 });
 
 describe("requestParams", () => {
-  const url = (s: string) => new URLSearchParams(s);
+  const url = (s: string) => fromParams(new URLSearchParams(s));
   const rel = "host of parasite";
 
   it("keeps tab from every request except as the relationship a related one follows", () => {
@@ -349,9 +349,10 @@ describe("requestParams", () => {
     expect(r.records.has("page")).toBe(false);
   });
 
-  it("passes every other param through", () => {
-    const r = requestParams(url("taxon=a&sort=year&tab=records"), []);
-    expect(r.records.toString()).toBe("taxon=a&sort=year");
+  it("sends the query the form shows, not the URL as typed", () => {
+    const r = requestParams(url("taxon=genus|Sorex&attr=!detected|Borrelia&method=PCR&tab=records"), []);
+    expect(r.records.toString()).toBe(toParams(url("taxon=genus|Sorex&attr=!detected|Borrelia")).toString());
+    expect(r.records.has("method")).toBe(false);
   });
 });
 
@@ -426,5 +427,11 @@ describe("canPickTaxon", () => {
     expect(canPickTaxon(with_(row("genus", "Myodes"), row("genus", "")))).toBe(true);
     expect(canPickTaxon(with_(row("scientific_name", "Myodes gapperi")))).toBe(false);
     expect(canPickTaxon(with_())).toBe(false);
+  });
+
+  it("allows picked names sharing one row's links, as after a reload", () => {
+    const sn = (name: string) => ({ ...row("scientific_name", name), relations: ["host of parasite"] });
+    expect(canPickTaxon(with_(sn("Myodes gapperi"), sn("Myodes rutilus")))).toBe(true);
+    expect(canPickTaxon(with_(sn("Myodes gapperi"), { ...sn("Myodes rutilus"), relations: [] }))).toBe(false);
   });
 });
