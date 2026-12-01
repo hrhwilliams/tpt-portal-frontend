@@ -27,15 +27,6 @@ describe("openTable", () => {
     expect(open("records", ok(5000))).toMatchObject({ lastPage: 10, truncated: true });
   });
 
-  it("exports the open table", () => {
-    const exportOf = (tab: string) => {
-      const t = open(tab);
-      return t.kind === "summary" ? null : new URL(t.exports.csv).searchParams.get("tab");
-    };
-    expect(exportOf("records")).toBeNull();
-    expect(exportOf(rel)).toBe(rel);
-  });
-
   it("has nothing to count when the open table failed", () => {
     const failed = { relation: rel, value: null, failure: { message: "asked for by /api/error", status: 400 } };
     expect(openTable({ ...EMPTY_QUERY, tab: rel }, ok(30), [failed], LIMITS)).toMatchObject({

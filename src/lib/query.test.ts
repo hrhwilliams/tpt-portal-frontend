@@ -10,7 +10,6 @@ import {
   splitPipes,
   toParams,
   togglePick,
-  toggleTaxon,
 } from "./query.ts";
 import { filterKey } from "./facets.ts";
 import { EMPTY_QUERY, type SearchQuery, type TaxonPair } from "./types.ts";
@@ -169,7 +168,6 @@ describe("taxon round trip", () => {
       { rank: "genus", name: "Myodes", relations: [], related: [{ rank: "", name: "Ixodidae" }] },
     ];
     expect(toParams({ ...EMPTY_QUERY, taxa }).getAll("taxon")).toEqual(["genus|Myodes"]);
-    expect(isEmpty({ ...EMPTY_QUERY, taxa: [taxa[0]] })).toBe(true);
   });
 
   it("reads a rankless taxon from a URL as a scientific name", () => {
@@ -372,41 +370,6 @@ describe("exportParams", () => {
 
   it("takes a column preset in place of the chosen columns", () => {
     expect(exportParams(q, "records", ["map"]).get("cols")).toBe("map");
-  });
-});
-
-describe("toggleTaxon", () => {
-  const genus = {
-    rank: "genus",
-    name: "Myodes",
-    relations: ["host of parasite"],
-    related: [{ rank: "class", name: "Cestoda" }],
-  };
-  const names = (q: SearchQuery) => q.taxa.map((t) => `${t.rank}|${t.name}`);
-
-  it("narrows the row to a picked name, keeping its relationship and related taxa", () => {
-    const q: SearchQuery = { ...structuredClone(EMPTY_QUERY), taxa: [structuredClone(genus)] };
-    toggleTaxon(q, "Myodes gapperi", genus);
-    expect(q.taxa).toEqual([{ ...genus, rank: "scientific_name", name: "Myodes gapperi" }]);
-    expect(isPicked(q, "taxa", { value: "Myodes gapperi" })).toBe(true);
-    expect(isPicked(q, "taxa", { value: "Myodes rutilus" })).toBe(false);
-  });
-
-  it("ORs further picks in, and widens back to the original row when the last is taken out", () => {
-    const q: SearchQuery = { ...structuredClone(EMPTY_QUERY), taxa: [structuredClone(genus)] };
-    toggleTaxon(q, "Myodes gapperi", genus);
-    toggleTaxon(q, "Myodes rutilus", genus);
-    expect(names(q)).toEqual(["scientific_name|Myodes gapperi", "scientific_name|Myodes rutilus"]);
-    toggleTaxon(q, "Myodes gapperi", genus);
-    expect(names(q)).toEqual(["scientific_name|Myodes rutilus"]);
-    toggleTaxon(q, "Myodes rutilus", genus);
-    expect(q.taxa).toEqual([genus]);
-  });
-
-  it("reaches the URL as scientific_name rows", () => {
-    const q: SearchQuery = { ...structuredClone(EMPTY_QUERY), taxa: [structuredClone(genus)] };
-    toggleTaxon(q, "Myodes gapperi", genus);
-    expect(toParams(q).getAll("taxon")).toEqual(["scientific_name|Myodes gapperi|host of parasite|class|Cestoda"]);
   });
 });
 

@@ -64,16 +64,22 @@ describe("FacetPicks", () => {
     expect(picks.rows("countries", counted("Canada"))).toEqual([{ value: "Canada", count: 1, picked: true }]);
   });
 
-  it("narrows a taxon row to picked names, and widens back to it", () => {
-    const { picks, sent } = open("taxon=genus|Sorex|host of parasite", summaryOf({ taxa: counted("Sorex cinereus") }));
+  it("narrows a taxon row to picked names, keeping its links, and widens back to it", () => {
+    const row = "Sorex|host of parasite|class|Cestoda";
+    const { picks, sent } = open(`taxon=genus|${row}`, summaryOf({ taxa: counted("Sorex cinereus") }));
     picks.toggle("taxa", { value: "Sorex cinereus" });
     picks.toggle("taxa", { value: "Sorex monticolus" });
     expect(sent()).toBe(
-      "taxon=scientific_name|Sorex cinereus|host of parasite&taxon=scientific_name|Sorex monticolus|host of parasite",
+      "taxon=scientific_name|Sorex cinereus|host of parasite|class|Cestoda" +
+        "&taxon=scientific_name|Sorex monticolus|host of parasite|class|Cestoda",
     );
+    expect(picks.rows("taxa", counted("Sorex cinereus", "Sorex arcticus")).map((r) => !!r.picked)).toEqual([
+      true,
+      false,
+    ]);
     picks.toggle("taxa", { value: "Sorex cinereus" });
     picks.toggle("taxa", { value: "Sorex monticolus" });
-    expect(sent()).toBe("taxon=genus|Sorex|host of parasite");
+    expect(sent()).toBe(`taxon=genus|${row}`);
   });
 
   it("lets picked names reloaded from a URL be taken out, all but the last", () => {

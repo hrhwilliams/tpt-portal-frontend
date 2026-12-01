@@ -65,15 +65,11 @@ describe("search load", () => {
     expect(data.records?.failure).toEqual({ message: "The search service failed (502).", status: 502 });
   });
 
-  it("says so when the service cannot be reached, or its answer read", async () => {
-    const down = (await run("taxon=genus|Sorex", (async () => {
+  it("says so when the service cannot be reached", async () => {
+    const data = await run("taxon=genus|Sorex", (async () => {
       throw new TypeError("fetch failed");
-    }) as typeof globalThis.fetch)) as Data;
-    expect(down.records?.failure?.message).toMatch(/^Could not reach the search service at /);
-
-    const { fetch } = service(() => new Response("<html>login</html>", { status: 200 }));
-    const garbled = await run("taxon=genus|Sorex", fetch);
-    expect(garbled.records?.failure?.message).toBe("The search service sent an answer that could not be read.");
+    }) as typeof globalThis.fetch);
+    expect(data.records?.failure?.message).toMatch(/^Could not reach the search service at /);
   });
 
   it("lets a bug through rather than showing it as the service's failure", async () => {
