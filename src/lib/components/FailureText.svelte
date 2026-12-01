@@ -6,9 +6,13 @@
 </script>
 
 <p class="failure">
-  {failure.message}
   {#if failure.id}
-    <a href={reportUrl(failure.id, page.url.href)} target="_blank" rel="external noreferrer">Report this</a>
+    Something went wrong on our end!
+    <a href={reportUrl(failure.id, page.url.href)} target="_blank" rel="external noreferrer"
+      >Please submit a bug report ↗</a
+    >.
+  {:else}
+    {failure.message}
   {/if}
 </p>
 

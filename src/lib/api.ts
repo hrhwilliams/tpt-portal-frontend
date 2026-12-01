@@ -33,11 +33,15 @@ export function attempt<T>(p: Promise<T>): Promise<Attempt<T>> {
 }
 
 export function reportUrl(id: string, page: string): string {
-  const body = `Error id: ${id}\nPage: ${page}\n\nWhat I was doing:\n`;
-  return (
-    "https://github.com/ArctosDB/reciprocal-relationship-portal/issues/new" +
-    `?title=${encodeURIComponent(`Internal error ${id}`)}&body=${encodeURIComponent(body)}`
-  );
+  const params = new URLSearchParams({
+    labels: "bug",
+    title: `Bug report - ${id}`,
+    body: `Page: ${page}
+
+### What I was doing
+`,
+  });
+  return `https://github.com/ArctosDB/reciprocal-relationship-portal/issues/new?${params}`;
 }
 
 /** One service request's JSON. */
