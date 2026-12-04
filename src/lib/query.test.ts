@@ -70,8 +70,8 @@ describe("splitPipes", () => {
 });
 
 describe("attribute round trip", () => {
-  const roundTrip = (rows: SearchQuery["otherAttributes"]) =>
-    fromParams(toParams({ ...EMPTY_QUERY, otherAttributes: rows })).otherAttributes;
+  const roundTrip = (rows: SearchQuery["attributes"]) =>
+    fromParams(toParams({ ...EMPTY_QUERY, attributes: rows })).attributes;
 
   it("keeps several values apart", () => {
     const rows = [{ type: "sex", values: ["male", "female"], negated: false }];
@@ -104,7 +104,7 @@ describe("part round trip", () => {
     ];
     const q = fromParams(toParams({ ...EMPTY_QUERY, parts }));
     expect(q.parts).toEqual(parts);
-    expect(q.otherAttributes).toEqual([]);
+    expect(q.attributes).toEqual([]);
     expect(isEmpty(q)).toBe(false);
   });
 
@@ -171,7 +171,7 @@ describe("part round trip", () => {
   });
 
   it("leaves `;` as text in attribute rows", () => {
-    expect(fromParams(new URLSearchParams("attr=remarks|a;b")).otherAttributes).toEqual([
+    expect(fromParams(new URLSearchParams("attr=remarks|a;b")).attributes).toEqual([
       { type: "remarks", values: ["a;b"], negated: false },
     ]);
   });
@@ -277,17 +277,17 @@ describe("togglePick", () => {
     const q = fresh();
     togglePick(q, "detections", { type: "detected", value: "Hantavirus" });
     togglePick(q, "detections", { type: "detected", value: "Bartonella" });
-    expect(q.detectionAttributes).toEqual([{ type: "detected", values: ["Hantavirus", "Bartonella"], negated: false }]);
+    expect(q.attributes).toEqual([{ type: "detected", values: ["Hantavirus", "Bartonella"], negated: false }]);
     togglePick(q, "detections", { type: "detected", value: "Hantavirus" });
     togglePick(q, "detections", { type: "detected", value: "Bartonella" });
-    expect(q.detectionAttributes).toEqual([]);
+    expect(q.attributes).toEqual([]);
   });
 
-  it("files other attributes and parts in their own lists", () => {
+  it("files attributes and parts in their own lists", () => {
     const q = fresh();
     togglePick(q, "attributes", { type: "sex", value: "female" });
     togglePick(q, "parts", { type: "part_name", value: "skull" });
-    expect(q.otherAttributes).toEqual([{ type: "sex", values: ["female"], negated: false }]);
+    expect(q.attributes).toEqual([{ type: "sex", values: ["female"], negated: false }]);
     expect(q.parts).toEqual([{ type: "part_name", values: ["skull"], negated: false }]);
     expect(isPicked(q, "parts", { type: "part_name", value: "skull" })).toBe(true);
   });
@@ -305,10 +305,10 @@ describe("togglePick", () => {
 
   it("leaves a negated row alone", () => {
     const q = fresh();
-    q.detectionAttributes = [{ type: "detected", values: ["Hantavirus"], negated: true }];
+    q.attributes = [{ type: "detected", values: ["Hantavirus"], negated: true }];
     expect(isPicked(q, "detections", { type: "detected", value: "Hantavirus" })).toBe(false);
     togglePick(q, "detections", { type: "detected", value: "Hantavirus" });
-    expect(q.detectionAttributes).toHaveLength(2);
+    expect(q.attributes).toHaveLength(2);
   });
 });
 
@@ -328,14 +328,14 @@ describe("null rows", () => {
   it("sends attr=null and part=!null, and reads them back as rows", () => {
     const q = {
       ...EMPTY_QUERY,
-      otherAttributes: [{ type: "null", values: [], negated: false }],
+      attributes: [{ type: "null", values: [], negated: false }],
       parts: [{ type: "null", values: [], negated: true }],
     };
     const p = toParams(q);
     expect(p.get("attr")).toBe("null");
     expect(p.get("part")).toBe("!null");
     const back = fromParams(p);
-    expect(back.otherAttributes).toEqual(q.otherAttributes);
+    expect(back.attributes).toEqual(q.attributes);
     expect(back.parts).toEqual(q.parts);
     expect(isEmpty(back)).toBe(false);
   });
@@ -367,7 +367,7 @@ describe("a whole query's round trip", () => {
         { rank: "genus", name: "Sorex", relations: ["host of parasite", ""], related: [{ rank: "", name: "Aus" }] },
         { rank: "genus", name: "", relations: [], related: [] },
       ],
-      detectionAttributes: [{ type: "detected", values: ["Borrelia"], negated: true }],
+      attributes: [{ type: "detected", values: ["Borrelia"], negated: true }],
       method: "PCR",
       parts: [{ type: "part_name", values: ["tissue"], negated: false }],
       countries: ["Canada"],

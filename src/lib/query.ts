@@ -207,16 +207,11 @@ export const PART: RowKind<AttributePair> = {
   },
 };
 
-/** Both attribute fieldsets are one list to the service, under one `attr_op`. */
-function allAttributes(q: SearchQuery): AttributePair[] {
-  return [...q.detectionAttributes, ...q.otherAttributes];
-}
-
 /** Each row list as its URL param carries it */
 function encodeRows(q: SearchQuery) {
   return {
     taxon: encodeAll(TAXON, q.taxa),
-    attr: encodeAll(ATTRIBUTE, allAttributes(q)),
+    attr: encodeAll(ATTRIBUTE, q.attributes),
     part: encodeAll(PART, q.parts),
   };
 }
@@ -291,14 +286,11 @@ export function exportParams(q: SearchQuery, tab: string, cols = q.cols): URLSea
 }
 
 export function fromParams(p: URLSearchParams): SearchQuery {
-  const attrs = decodeAll(ATTRIBUTE, p.getAll("attr"));
-
   const q: SearchQuery = {
     ...EMPTY_QUERY,
     taxa: decodeAll(TAXON, p.getAll("taxon")),
     synonyms: p.get("synonyms") === "yes",
-    detectionAttributes: attrs.filter((a) => DETECTION_ATTRIBUTE_TYPE_IDS.has(a.type)),
-    otherAttributes: attrs.filter((a) => !DETECTION_ATTRIBUTE_TYPE_IDS.has(a.type)),
+    attributes: decodeAll(ATTRIBUTE, p.getAll("attr")),
     attr_op: (p.get("attr_op") === "or" ? "or" : "and") as BoolOp,
     parts: decodeAll(PART, p.getAll("part")),
     guid_prefixes: p.getAll("prefix").filter(Boolean),
@@ -327,10 +319,7 @@ const PICKED_RANK = DEFAULT_RANK;
 
 const LIST_FILTERS = { countries: "countries", states: "states", collections: "guid_prefixes" } as const;
 
-function rowsKey(facet: FacetName, type: string): "detectionAttributes" | "otherAttributes" | "parts" {
-  if (facet === "parts") return "parts";
-  return DETECTION_ATTRIBUTE_TYPE_IDS.has(type) ? "detectionAttributes" : "otherAttributes";
-}
+const rowsKey = (facet: FacetName) => (facet === "parts" ? "parts" : "attributes");
 
 /** Whether the query already filters on this facet value. */
 export function isPicked(q: SearchQuery, facet: FacetName, v: FacetValue): boolean {
@@ -345,7 +334,7 @@ export function isPicked(q: SearchQuery, facet: FacetName, v: FacetValue): boole
   }
 
   const type = v.type ?? "";
-  return q[rowsKey(facet, type)].some((a) => a.type === type && !a.negated && a.values.includes(v.value));
+  return q[rowsKey(facet)].some((a) => a.type === type && !a.negated && a.values.includes(v.value));
 }
 
 /**
@@ -369,7 +358,7 @@ export function togglePick(q: SearchQuery, facet: Exclude<FacetName, "taxa">, v:
   }
 
   const type = v.type ?? "";
-  const key = rowsKey(facet, type);
+  const key = rowsKey(facet);
   const rows = q[key];
   const row = rows.find((a) => a.type === type && !a.negated);
 
@@ -415,7 +404,7 @@ const negates = (rows: AttributePair[]) => rows.some((a) => a.negated && a.type)
 
 /** A negated attribute rules out `method`, which qualifies attributes only. */
 export function hasNegatedRow(q: SearchQuery): boolean {
-  return negates(allAttributes(q));
+  return negates(q.attributes);
 }
 
 /** Whether the query sets anything only the advanced controls show. */
@@ -441,10 +430,7 @@ export function isEmpty(q: SearchQuery): boolean {
 
 const withoutRow = <T>(rows: T[], kind: RowKind<T>, raw: string | null) => rows.filter((r) => kind.encode(r) !== raw);
 
-const withoutAttribute = (q: SearchQuery, raw: string | null) => ({
-  detectionAttributes: withoutRow(q.detectionAttributes, ATTRIBUTE, raw),
-  otherAttributes: withoutRow(q.otherAttributes, ATTRIBUTE, raw),
-});
+const withoutAttribute = (q: SearchQuery, raw: string | null) => ({ attributes: withoutRow(q.attributes, ATTRIBUTE, raw) });
 
 /** For each kind of filter step, the query without that filter. `all` has no filter to take out. */
 const STEP_FILTERS: Record<string, (q: SearchQuery, raw: string | null) => Partial<SearchQuery>> = {
@@ -456,7 +442,7 @@ const STEP_FILTERS: Record<string, (q: SearchQuery, raw: string | null) => Parti
   dates: () => ({ collected_from: "", collected_to: "" }),
   taxon: () => ({ taxa: [] }),
   // OR'd attribute rows are one step, and method qualifies them
-  attrs: () => ({ detectionAttributes: [], otherAttributes: [], method: "" }),
+  attrs: () => ({ attributes: [], method: "" }),
   detection: withoutAttribute,
   attr: withoutAttribute,
   part: (q, raw) => ({ parts: withoutRow(q.parts, PART, raw) }),

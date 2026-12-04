@@ -154,6 +154,8 @@ export type AttributePair = {
   negated: boolean;
   /** a part row's attributes, all of which the same part must have */
   attributes?: AttributePair[];
+  /** a typeless row added under the detection fieldset; never sent */
+  detection?: boolean;
 };
 
 /**
@@ -172,8 +174,8 @@ export type SearchQuery = {
   /** sent as `synonyms=yes` */
   synonyms: boolean;
   guid_prefixes: string[];
-  detectionAttributes: AttributePair[];
-  otherAttributes: AttributePair[];
+  /** detection and other attributes alike; the form splits them by type only */
+  attributes: AttributePair[];
   attr_op: BoolOp;
   /** `type` is a part field; rows always AND */
   parts: AttributePair[];
@@ -195,8 +197,7 @@ export const EMPTY_QUERY: SearchQuery = {
   taxa: [],
   synonyms: false,
   guid_prefixes: [],
-  detectionAttributes: [],
-  otherAttributes: [],
+  attributes: [],
   attr_op: "and",
   parts: [],
   method: "",

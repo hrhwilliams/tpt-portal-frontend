@@ -77,9 +77,8 @@ export class SearchQueryState {
   toggleAdvanced(on: boolean) {
     this.#advanced = on;
     if (!on) {
-      const clear = (attrs: SearchQuery["detectionAttributes"]) => attrs.map((a) => ({ ...a, negated: false }));
-      this.#query.detectionAttributes = clear(this.#query.detectionAttributes);
-      this.#query.otherAttributes = clear(this.#query.otherAttributes);
+      const clear = (attrs: SearchQuery["attributes"]) => attrs.map((a) => ({ ...a, negated: false }));
+      this.#query.attributes = clear(this.#query.attributes);
       this.#query.parts = clear(this.#query.parts);
       this.#query.attr_op = "and";
       this.#query.method = "";

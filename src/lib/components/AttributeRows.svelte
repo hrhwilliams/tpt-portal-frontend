@@ -76,7 +76,8 @@
           row.attributes = [];
         }}
       >
-        <option value="">— choose —</option>
+        <!-- not re-pickable: a typeless row is filed by the fieldset it was added in -->
+        <option value="" disabled>— choose —</option>
         {#each types as t (t.id)}
           <option value={t.id} title={t.description} class:none={t.id === NULL_TYPE}>{t.label}</option>
         {/each}

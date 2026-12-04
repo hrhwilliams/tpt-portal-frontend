@@ -13,6 +13,7 @@
   import { FacetPicks } from "./facet-picks.svelte.ts";
   import { FilterSteps } from "./filter-steps.svelte.ts";
   import { SearchQueryState } from "./query-state.svelte.ts";
+  import type { AttributePair } from "$lib/types";
   import type { PageData } from "./$types";
 
   let { data }: { data: PageData } = $props();
@@ -34,6 +35,15 @@
     ...data.schema.attribute_types.filter((t) => !DETECTION_ATTRIBUTE_TYPE_IDS.has(t.id)),
   ]);
   const partTypes = $derived([noneType("parts"), ...data.schema.part_fields]);
+  // one attribute list, shown as two fieldsets by type; a typeless row stays where it was added
+  const isDetection = (a: AttributePair) => (a.type ? DETECTION_ATTRIBUTE_TYPE_IDS.has(a.type) : !!a.detection);
+  const detectionRows = () => q.attributes.filter(isDetection);
+  const otherRows = () => q.attributes.filter((a) => !isDetection(a));
+  const setDetectionRows = (v: AttributePair[]) => {
+    for (const a of v) if (!a.type) a.detection = true;
+    q.attributes = [...v, ...otherRows()];
+  };
+  const setOtherRows = (v: AttributePair[]) => (q.attributes = [...detectionRows(), ...v]);
   const negated = $derived(hasNegatedRow(q));
   const opts = (vals: { value: string; count: number }[]) =>
     vals.map((v) => ({ value: v.value, label: v.value, hint: v.count.toLocaleString() }));
@@ -165,7 +175,7 @@
   <fieldset>
     <legend>Examined for/detected attributes</legend>
     <AttributeRows
-      bind:rows={q.detectionAttributes}
+      bind:rows={detectionRows, setDetectionRows}
       op={q.attr_op}
       {advanced}
       schema={data.schema}
@@ -179,7 +189,7 @@
     </label>
 
     {#if advanced}
-      {#if q.detectionAttributes.length + q.otherAttributes.length > 1}
+      {#if q.attributes.length > 1}
         <fieldset class="opsel">
           <legend class="lbl">Combine all attribute rows with</legend>
           <label><input type="radio" bind:group={q.attr_op} value="and" /> AND</label>
@@ -203,7 +213,7 @@
 
   <fieldset>
     <legend>Other record attributes</legend>
-    <AttributeRows bind:rows={q.otherAttributes} op={q.attr_op} {advanced} schema={data.schema} types={otherTypes} />
+    <AttributeRows bind:rows={otherRows, setOtherRows} op={q.attr_op} {advanced} schema={data.schema} types={otherTypes} />
   </fieldset>
 
   <fieldset>
