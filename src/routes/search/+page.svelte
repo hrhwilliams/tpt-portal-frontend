@@ -11,6 +11,7 @@
   import SearchSummary from "./SearchSummary.svelte";
   import { exportLinks, openTable } from "./open-table";
   import { FacetPicks } from "./facet-picks.svelte.ts";
+  import { FilterSteps } from "./filter-steps.svelte.ts";
   import { SearchQueryState } from "./query-state.svelte.ts";
   import type { PageData } from "./$types";
 
@@ -52,6 +53,10 @@
   const picks = new FacetPicks(
     () => queryState.query,
     () => data.summary?.value ?? null,
+  );
+  const steps = new FilterSteps(
+    () => queryState.query,
+    () => data.records?.value?.steps ?? [],
   );
   // A search opened from outside the site (a link in a paper, a bookmark) lands
   // on its results. A reload or Back keeps the scroll the browser restores.
@@ -161,7 +166,7 @@
     <legend>Examined for/detected attributes</legend>
     <AttributeRows
       bind:rows={q.detectionAttributes}
-      bind:op={q.attr_op}
+      op={q.attr_op}
       {advanced}
       schema={data.schema}
       types={detectionTypes}
@@ -174,6 +179,13 @@
     </label>
 
     {#if advanced}
+      {#if q.detectionAttributes.length + q.otherAttributes.length > 1}
+        <fieldset class="opsel">
+          <legend class="lbl">Combine all attribute rows with</legend>
+          <label><input type="radio" bind:group={q.attr_op} value="and" /> AND</label>
+          <label><input type="radio" bind:group={q.attr_op} value="or" /> OR</label>
+        </fieldset>
+      {/if}
       <label class="method">
         <span class="lbl">Method contains</span>
         <input type="text" bind:value={q.method} disabled={negated} autocomplete="off" placeholder="e.g. immunoblot" />
@@ -191,18 +203,12 @@
 
   <fieldset>
     <legend>Other record attributes</legend>
-    <AttributeRows
-      bind:rows={q.otherAttributes}
-      bind:op={q.attr_op}
-      {advanced}
-      schema={data.schema}
-      types={otherTypes}
-    />
+    <AttributeRows bind:rows={q.otherAttributes} op={q.attr_op} {advanced} schema={data.schema} types={otherTypes} />
   </fieldset>
 
   <fieldset>
     <legend>Parts</legend>
-    <AttributeRows bind:rows={q.parts} {advanced} schema={data.schema} types={partTypes} noun="part field" />
+    <AttributeRows bind:rows={q.parts} {advanced} schema={data.schema} types={partTypes} noun="part field" parts />
   </fieldset>
 
   <div class="actions">
@@ -264,7 +270,7 @@
           >
         </nav>
       {:else if open.kind === "summary"}
-        <button type="button" onclick={copyUrl}>{copied || "Copy search URL"}</button>
+        <button type="button" onclick={copyUrl} disabled={!!copied}>{copied || "Copy search URL"}</button>
       {/if}
     </div>
 
@@ -286,7 +292,7 @@
 
     {#if open.kind === "summary"}
       {#if data.summary}
-        <SearchSummary summary={data.summary} exports={(tab) => exportLinks(data.query, tab)} {picks} />
+        <SearchSummary summary={data.summary} exports={(tab) => exportLinks(data.query, tab)} {picks} {steps} />
       {/if}
     {:else if open.table.failure}
       <FailureText failure={open.table.failure} />
@@ -321,11 +327,6 @@
     font-weight: 700;
     padding: 0 0.4rem;
   }
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-  }
   .grid.two {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
@@ -345,6 +346,25 @@
     font-size: 0.78rem;
     color: var(--muted);
   }
+  .opsel {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    border: 0;
+    padding: 0;
+    margin: 0.7rem 0 0;
+  }
+  .opsel legend {
+    float: left;
+    margin-right: 0.7rem;
+    padding: 0;
+  }
+  .opsel label {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.82rem;
+  }
   .method {
     margin-top: 0.7rem;
     max-width: 24rem;
@@ -360,10 +380,6 @@
     margin-bottom: 1.4rem;
   }
   .panel {
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 0.8rem 1rem;
-    background: var(--panel);
     margin-bottom: 1.2rem;
   }
   .panel h2 {
@@ -373,9 +389,6 @@
   /* 80% of the window, centred past the page column; never narrower than the form */
   .wide {
     margin-inline: min(0px, calc(50% - 40vw));
-  }
-  .errors {
-    border-color: #b4544a;
   }
   .tabbar {
     display: flex;

@@ -4,7 +4,12 @@ import { EMPTY_QUERY } from "$lib/types";
 import { openTable } from "./open-table";
 
 const LIMITS = { page_size: 100, max_result_window: 1000, max_export_rows: 0, max_per_page: 0 };
-const result = (matched: number): SearchResult => ({ records: [{ guid: "x" }], columns: ["guid"], matched });
+const result = (matched: number): SearchResult => ({
+  records: [{ guid: "x" }],
+  columns: ["guid"],
+  matched,
+  steps: [],
+});
 const ok = (matched: number) => ({ value: result(matched), failure: null });
 const rel = "host of parasite";
 const related = [{ relation: rel, ...ok(250) }];

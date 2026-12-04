@@ -33,10 +33,10 @@ test("add / remove rows, and the row count survives submit", async ({ page }) =>
   const attrs = otherAttrs(page);
   await attrs.getByRole("button", { name: "+ Add attribute" }).click();
   await attrs.getByRole("button", { name: "+ Add attribute" }).click();
-  await expect(attrs.getByLabel("Remove this row")).toHaveCount(2);
+  await expect(attrs.getByLabel("Remove this attribute")).toHaveCount(2);
 
-  await attrs.getByLabel("Remove this row").first().click();
-  await expect(attrs.getByLabel("Remove this row")).toHaveCount(1);
+  await attrs.getByLabel("Remove this attribute").first().click();
+  await expect(attrs.getByLabel("Remove this attribute")).toHaveCount(1);
 
   await page.getByRole("button", { name: "+ Add taxon" }).click();
   await expect(page.getByLabel("Remove this taxon")).toHaveCount(1);
@@ -275,7 +275,7 @@ test("searching a synonym names its accepted name and source", { tag: "@stub" },
   await open(page, "/search?taxon=genus%7CCorsira&synonyms=yes");
 
   await expect(page.locator(".synonyms > div").first()).toHaveText(
-    "Corsira is a synonym of Sorex Linnaeus, 1758 according to ITIS (click for references) and Catalogue of Life (2026-10-16 XR).",
+    "Corsira is a synonym of Sorex Linnaeus, 1758 in ITIS (click for references) and Catalogue of Life (2026-10-16 XR).",
   );
 });
 
@@ -526,6 +526,16 @@ test("AND/OR toggle reaches the URL", async ({ page }) => {
   await page.getByRole("button", { name: "Search", exact: true }).click();
 
   await expect(page).toHaveURL(/attr_op=or/);
+});
+
+test("AND/OR spans both attribute lists, so one row in each still shows it", async ({ page }) => {
+  await open(page, "/search?attr=detected%7Cectoparasite&attr=sex%7Cfemale&attr_op=or");
+
+  await expect(detectionAttrs(page).locator('input[type="radio"][value="or"]')).toBeChecked();
+  await detectionAttrs(page).locator('input[type="radio"][value="and"]').check();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+
+  await expect(page).not.toHaveURL(/attr_op=or/);
 });
 
 test("collection multi-select: checked float to the top, label truncates at two", async ({ page }) => {

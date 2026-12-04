@@ -9,7 +9,12 @@ portal uses and where they deliberately differ.
 
 **Specimen**:
 A single Arctos cataloged item. "Record" is an accepted synonym in prose where the
-context is clear. Parts of a cataloged item are not modelled here.
+context is clear.
+
+**Part**:
+A physical piece of a Specimen, such as its skull or a tissue sample, searched by a
+part field and its values. A Part may name attributes of its own, such as its
+preservation, and the same Part must have all of them.
 
 **Attribute**:
 A recorded fact about a specimen — a type, optional values, and whether the search

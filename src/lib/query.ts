@@ -1,9 +1,12 @@
 import {
   EMPTY_QUERY,
   type AttributePair,
+  type AttributeTypeDef,
   type BoolOp,
   type FacetName,
+  type FilterStep,
   type RelatedTaxon,
+  type Schema,
   type SearchQuery,
   type TaxonPair,
 } from "./types.ts";
@@ -29,6 +32,33 @@ export const DETECTION_ATTRIBUTE_TYPE_IDS = new Set(["detected", "not detected",
  */
 export function escapePipes(s: string): string {
   return s.replace(/[\\|]/g, (c) => `\\${c}`);
+}
+
+/** `escapePipes`, plus `;`, which separates a part from its attributes. */
+function escapePart(s: string): string {
+  return s.replace(/[\\|;]/g, (c) => `\\${c}`);
+}
+
+/** Splits a `part` param on `;`, unescaping only `\;` so that each section still splits on `|`. */
+function splitSemicolons(raw: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === "\\") {
+      const next = raw[i + 1] ?? "";
+      cur += next === ";" ? next : raw[i] + next;
+      i++;
+    } else if (raw[i] === ";") {
+      out.push(cur);
+      cur = "";
+    } else {
+      cur += raw[i];
+    }
+  }
+
+  out.push(cur);
+  return out;
 }
 
 /** Splits on `|`, honouring backslash escapes. */
@@ -66,73 +96,24 @@ function searchable(t: TaxonPair): TaxonPair | null {
   return { ...t, relations, related };
 }
 
+/** A kind of filter row: the blank row "+ Add" makes, and the row's form in its URL param. */
+export type RowKind<T> = {
+  blank: () => T;
+  /** null when the row searches nothing */
+  encode: (row: T) => string | null;
+  decode: (raw: string) => T | null;
+};
+
 /**
  * `rank|name`, `rank|name|relation; relation`, or that followed by a related
  * rank and name for each related taxon.
  */
-function decodeTaxon(raw: string): TaxonPair | null {
-  const segments = splitPipes(raw).map((s) => s.trim());
-  const [rank = "", name = "", rel = ""] = segments;
-  const related: RelatedTaxon[] = [];
+export const TAXON: RowKind<TaxonPair> = {
+  blank: () => ({ rank: DEFAULT_RANK, name: "", relations: [], related: [] }),
 
-  for (let i = 3; i + 1 < segments.length; i += 2) {
-    related.push({ rank: segments[i] || DEFAULT_RANK, name: segments[i + 1] });
-  }
-
-  return searchable({ rank: rank || DEFAULT_RANK, name, relations: rel.split(";").map((r) => r.trim()), related });
-}
-
-/**
- * `type|value|value`, also used for `part=field|value`
- */
-function decodeAttr(raw: string): AttributePair | null {
-  let s = raw;
-  let negated = false;
-
-  if (s.startsWith("!")) {
-    negated = true;
-    s = s.slice(1);
-  }
-
-  const [type = "", ...rest] = splitPipes(s).map((v) => v.trim());
-
-  if (!type) {
-    return null;
-  }
-
-  const values = rest.filter(Boolean);
-
-  return { type, values, negated };
-}
-
-function allAttributes(q: SearchQuery): AttributePair[] {
-  return [...q.detectionAttributes, ...q.otherAttributes];
-}
-
-/** `[!]type|value|value` per typed row, plus `<key>_op=or` when it changes anything */
-function putRows(p: URLSearchParams, key: string, rows: AttributePair[], op: BoolOp = "and") {
-  const typed = rows.filter((a) => a.type);
-
-  for (const a of typed) {
-    const v = a.values.map((x) => x.trim()).filter(Boolean);
-    const head = `${a.negated ? "!" : ""}${escapePipes(a.type)}`;
-    p.append(key, head + v.map((x) => `|${escapePipes(x)}`).join(""));
-  }
-
-  if (op === "or" && typed.length > 1) {
-    p.set(`${key}_op`, "or");
-  }
-}
-
-export function toParams(q: SearchQuery): URLSearchParams {
-  const p = new URLSearchParams();
-
-  const put = (k: string, v: string) => {
-    if (v && v.trim()) p.set(k, v.trim());
-  };
-
-  for (const t of q.taxa.map(searchable)) {
-    if (!t) continue;
+  encode(row) {
+    const t = searchable(row);
+    if (!t) return null;
     const segments = [escapePipes(t.rank), escapePipes(t.name)];
 
     if (t.relations.length || t.related.length) {
@@ -143,13 +124,116 @@ export function toParams(q: SearchQuery): URLSearchParams {
       segments.push(escapePipes(r.rank), escapePipes(r.name));
     }
 
-    p.append("taxon", segments.join("|"));
-  }
+    return segments.join("|");
+  },
 
+  decode(raw) {
+    const segments = splitPipes(raw).map((s) => s.trim());
+    const [rank = "", name = "", rel = ""] = segments;
+    const related: RelatedTaxon[] = [];
+
+    for (let i = 3; i + 1 < segments.length; i += 2) {
+      related.push({ rank: segments[i] || DEFAULT_RANK, name: segments[i + 1] });
+    }
+
+    return searchable({ rank: rank || DEFAULT_RANK, name, relations: rel.split(";").map((r) => r.trim()), related });
+  },
+};
+
+function encodeAttr(a: AttributePair, escape: (s: string) => string): string | null {
+  if (!a.type) return null;
+  const values = a.values.map((x) => x.trim()).filter(Boolean);
+  return `${a.negated ? "!" : ""}${escape(a.type)}` + values.map((x) => `|${escape(x)}`).join("");
+}
+
+/** `[!]type|value|value` */
+export const ATTRIBUTE: RowKind<AttributePair> = {
+  blank: () => ({ type: "", values: [], negated: false }),
+
+  encode: (a) => encodeAttr(a, escapePipes),
+
+  decode(raw) {
+    const negated = raw.startsWith("!");
+    const [type = "", ...rest] = splitPipes(negated ? raw.slice(1) : raw).map((v) => v.trim());
+    return type ? { type, values: rest.filter(Boolean), negated } : null;
+  },
+};
+
+/** The attribute types a part row offers: those its picked part names have, or every type when none is picked. */
+export function partAttributeTypes(
+  schema: Pick<Schema, "part_attribute_types" | "part_attribute_types_by_part">,
+  part: AttributePair,
+): AttributeTypeDef[] {
+  const names = part.type === "part_name" ? part.values : [];
+  if (!names.length) return schema.part_attribute_types;
+  const recorded = new Set(names.flatMap((n) => schema.part_attribute_types_by_part[n] ?? []));
+  return schema.part_attribute_types.filter((t) => recorded.has(t.id));
+}
+
+/** Sets a part row's values, dropping its attribute rows of a type the new part names do not offer. */
+export function setPartValues(
+  schema: Pick<Schema, "part_attribute_types" | "part_attribute_types_by_part">,
+  part: AttributePair,
+  values: string[],
+) {
+  part.values = values;
+  if (!part.attributes) return;
+  const offered = new Set(partAttributeTypes(schema, part).map((t) => t.id));
+  part.attributes = part.attributes.filter((a) => !a.type || offered.has(a.type));
+}
+
+const encodeAll = <T>(kind: RowKind<T>, rows: T[]) => rows.map(kind.encode).filter((r) => r !== null);
+const decodeAll = <T>(kind: RowKind<T>, raw: string[]) => raw.map(kind.decode).filter((r) => r !== null);
+
+/**
+ * An attribute row whose type is a part field, then `;` and an attribute row
+ * for each attribute the same part must have: `part_name|tissue;preservation|frozen`.
+ */
+export const PART: RowKind<AttributePair> = {
+  blank: ATTRIBUTE.blank,
+
+  encode(p) {
+    const head = encodeAttr(p, escapePart);
+    if (!head) return null;
+    const attributes = (p.attributes ?? []).map((a) => encodeAttr(a, escapePart)).filter((a) => a !== null);
+    return [head, ...attributes].join(";");
+  },
+
+  decode(raw) {
+    const [head = "", ...rest] = splitSemicolons(raw);
+    const part = ATTRIBUTE.decode(head);
+    const attributes = decodeAll(ATTRIBUTE, rest);
+    return part && attributes.length ? { ...part, attributes } : part;
+  },
+};
+
+/** Both attribute fieldsets are one list to the service, under one `attr_op`. */
+function allAttributes(q: SearchQuery): AttributePair[] {
+  return [...q.detectionAttributes, ...q.otherAttributes];
+}
+
+/** Each row list as its URL param carries it */
+function encodeRows(q: SearchQuery) {
+  return {
+    taxon: encodeAll(TAXON, q.taxa),
+    attr: encodeAll(ATTRIBUTE, allAttributes(q)),
+    part: encodeAll(PART, q.parts),
+  };
+}
+
+export function toParams(q: SearchQuery): URLSearchParams {
+  const p = new URLSearchParams();
+  const rows = encodeRows(q);
+
+  const put = (k: string, v: string) => {
+    if (v && v.trim()) p.set(k, v.trim());
+  };
+
+  for (const t of rows.taxon) p.append("taxon", t);
   if (q.synonyms) p.set("synonyms", "yes");
-
-  putRows(p, "attr", allAttributes(q), q.attr_op);
-  putRows(p, "part", q.parts);
+  for (const a of rows.attr) p.append("attr", a);
+  if (q.attr_op === "or" && rows.attr.length > 1) p.set("attr_op", "or");
+  for (const a of rows.part) p.append("part", a);
 
   if (!hasNegatedRow(q)) {
     put("method", q.method);
@@ -207,27 +291,16 @@ export function exportParams(q: SearchQuery, tab: string, cols = q.cols): URLSea
 }
 
 export function fromParams(p: URLSearchParams): SearchQuery {
-  const taxa = p
-    .getAll("taxon")
-    .map(decodeTaxon)
-    .filter((t): t is TaxonPair => t !== null);
-
-  const attrs = p
-    .getAll("attr")
-    .map(decodeAttr)
-    .filter((a): a is AttributePair => a !== null);
+  const attrs = decodeAll(ATTRIBUTE, p.getAll("attr"));
 
   const q: SearchQuery = {
     ...EMPTY_QUERY,
-    taxa,
+    taxa: decodeAll(TAXON, p.getAll("taxon")),
     synonyms: p.get("synonyms") === "yes",
     detectionAttributes: attrs.filter((a) => DETECTION_ATTRIBUTE_TYPE_IDS.has(a.type)),
     otherAttributes: attrs.filter((a) => !DETECTION_ATTRIBUTE_TYPE_IDS.has(a.type)),
     attr_op: (p.get("attr_op") === "or" ? "or" : "and") as BoolOp,
-    parts: p
-      .getAll("part")
-      .map(decodeAttr)
-      .filter((a): a is AttributePair => a !== null),
+    parts: decodeAll(PART, p.getAll("part")),
     guid_prefixes: p.getAll("prefix").filter(Boolean),
     method: p.get("method") ?? "",
     locality: p.get("locality") ?? "",
@@ -338,16 +411,25 @@ export function canPickTaxon(q: SearchQuery): boolean {
   return rows.length > 1 && rows.every((t) => t.rank === PICKED_RANK && t.name && links(t) === links(rows[0]));
 }
 
+const negates = (rows: AttributePair[]) => rows.some((a) => a.negated && a.type);
+
+/** A negated attribute rules out `method`, which qualifies attributes only. */
 export function hasNegatedRow(q: SearchQuery): boolean {
-  return allAttributes(q).some((a) => a.negated && a.type);
+  return negates(allAttributes(q));
+}
+
+/** Whether the query sets anything only the advanced controls show. */
+export function usesAdvanced(q: SearchQuery): boolean {
+  return hasNegatedRow(q) || negates(q.parts) || q.attr_op === "or" || q.method.trim() !== "";
 }
 
 export function isEmpty(q: SearchQuery): boolean {
+  const rows = encodeRows(q);
   return !(
-    q.taxa.some(searchable) ||
+    rows.taxon.length ||
     q.guid_prefixes.length > 0 ||
-    allAttributes(q).some((a) => a.type) ||
-    q.parts.some((a) => a.type) ||
+    rows.attr.length ||
+    rows.part.length ||
     q.locality ||
     q.countries.length > 0 ||
     q.states.length > 0 ||
@@ -355,4 +437,34 @@ export function isEmpty(q: SearchQuery): boolean {
     q.collected_to ||
     q.agent
   );
+}
+
+const withoutRow = <T>(rows: T[], kind: RowKind<T>, raw: string | null) => rows.filter((r) => kind.encode(r) !== raw);
+
+const withoutAttribute = (q: SearchQuery, raw: string | null) => ({
+  detectionAttributes: withoutRow(q.detectionAttributes, ATTRIBUTE, raw),
+  otherAttributes: withoutRow(q.otherAttributes, ATTRIBUTE, raw),
+});
+
+/** For each kind of filter step, the query without that filter. `all` has no filter to take out. */
+const STEP_FILTERS: Record<string, (q: SearchQuery, raw: string | null) => Partial<SearchQuery>> = {
+  prefix: () => ({ guid_prefixes: [] }),
+  locality: () => ({ locality: "" }),
+  country: () => ({ countries: [] }),
+  state: () => ({ states: [] }),
+  collector: () => ({ agent: "" }),
+  dates: () => ({ collected_from: "", collected_to: "" }),
+  taxon: () => ({ taxa: [] }),
+  // OR'd attribute rows are one step, and method qualifies them
+  attrs: () => ({ detectionAttributes: [], otherAttributes: [], method: "" }),
+  detection: withoutAttribute,
+  attr: withoutAttribute,
+  part: (q, raw) => ({ parts: withoutRow(q.parts, PART, raw) }),
+};
+
+export const canDropStep = (s: FilterStep) => Object.hasOwn(STEP_FILTERS, s.kind);
+
+/** The query without the filters these steps applied. */
+export function withoutSteps(q: SearchQuery, steps: FilterStep[]): SearchQuery {
+  return steps.reduce((acc, s) => ({ ...acc, ...(canDropStep(s) ? STEP_FILTERS[s.kind](acc, s.raw) : {}) }), q);
 }

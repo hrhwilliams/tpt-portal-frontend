@@ -35,6 +35,10 @@ export type Schema = {
   attribute_types: AttributeTypeDef[];
   /** part fields searchable by `part=field|value`, e.g. `part_name`, `disposition` */
   part_fields: AttributeTypeDef[];
+  /** attributes a part carries, e.g. `preservation`; vocabularies are in `vocabularies` */
+  part_attribute_types: AttributeTypeDef[];
+  /** the `part_attribute_types` ids recorded for each part name */
+  part_attribute_types_by_part: Record<string, string[]>;
   vocabularies: Record<string, VocabValue[]>;
   countries: CountedValue[];
   states: CountedValue[];
@@ -148,7 +152,17 @@ export type AttributePair = {
   type: string;
   values: string[];
   negated: boolean;
+  /** a part row's attributes, all of which the same part must have */
+  attributes?: AttributePair[];
 };
+
+/**
+ * One filter as the service applied it, in order. `remaining` counts the records
+ * left after it and every step before it. `raw` is the row as its URL param
+ * carries it, for a step that is one attribute or part row; a step over a whole
+ * filter, such as every collection, has none.
+ */
+export type FilterStep = { kind: string; raw: string | null; label: string; remaining: number };
 
 /** How the attribute rows combine. */
 export type BoolOp = "and" | "or";

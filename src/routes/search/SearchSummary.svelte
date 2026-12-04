@@ -6,18 +6,22 @@
   import { facetRows, rowKey, type FacetRow } from "$lib/facets";
   import type { FacetName, Summary, SummaryBlock } from "$lib/types";
   import type { FacetPicks } from "./facet-picks.svelte";
+  import type { FilterSteps } from "./filter-steps.svelte";
   import type { ExportLinks } from "./open-table";
 
   let {
     summary: loaded,
     exports,
     picks,
+    steps,
   }: {
     summary: Attempt<Summary>;
     /** a table's links, by its tab: `records` or a relationship */
     exports: (tab: string) => ExportLinks;
     /** picks the matched records' facet values into the filters */
     picks: FacetPicks;
+    /** how each filter narrowed the records, each but the first toggleable */
+    steps: FilterSteps;
   } = $props();
 
   const summary = $derived(loaded.value);
@@ -139,15 +143,9 @@
           {@const authorship = a.authorship ? ` ${a.authorship}` : ""}
           <div>
             {#if t.status === "synonym"}<i>{t.name}</i> is a synonym of <i>{a.name}</i>{authorship}{:else}<i>{a.name}</i
-              >{authorship} is the accepted name{/if}{#if src}{t.status === "synonym"
-                ? " according to "
-                : " in "}{#if a.link}<a href={a.link} target="_blank" rel="external noreferrer" title={src.title}
+              >{authorship} is the accepted name{/if}{#if src}{" in "}{#if a.link}<a href={a.link} target="_blank" rel="external noreferrer" title={src.title}
                   >{src.alias} (click for references)</a
-                >{:else}<span title={src.title}>{src.alias}</span>{/if}{/if}{src
-              ? " and "
-              : t.status === "synonym"
-                ? " according to "
-                : " in "}<a href="https://www.catalogueoflife.org/" target="_blank" rel="external noreferrer"
+                >{:else}<span title={src.title}>{src.alias}</span>{/if}{/if}{src ? " and " : " in "}<a href="https://www.catalogueoflife.org/" target="_blank" rel="external noreferrer"
               >{syn.release.title} ({syn.release.version})</a
             >.
           </div>
@@ -157,6 +155,33 @@
   {/if}
   {#if summary.description || summary.synonyms}
     <hr />
+  {/if}
+  {#if steps.rows.length > 1}
+    <section>
+      <h3>Filters</h3>
+      <table class="steps">
+        <tbody>
+          {#each steps.rows as s (`${s.kind}|${s.raw}`)}
+            <tr class:gone={s.off}>
+              <td>
+                {#if s.toggleable}
+                  <button
+                    type="button"
+                    class="pick"
+                    aria-pressed={!s.off}
+                    title={s.off ? "Turn this filter back on" : "Turn this filter off"}
+                    onclick={() => steps.toggle(s)}>{s.label}</button
+                  >
+                {:else}
+                  <em>{s.label}</em>
+                {/if}
+              </td>
+              <td class="n">{s.remaining === null ? "—" : n(s.remaining)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </section>
   {/if}
   {@render block("Records", summary.records, "records", true)}
   {#each related as r (r.relation)}
@@ -261,6 +286,20 @@
   }
   .pick[aria-pressed="true"]::before {
     content: "✓ ";
+  }
+  /* every step is on until toggled; only the facets mark their picks */
+  .steps .pick[aria-pressed="true"] {
+    font-weight: inherit;
+  }
+  .steps .pick[aria-pressed="true"]::before {
+    content: none;
+  }
+  .steps {
+    font-size: 0.85rem;
+    max-width: 40rem;
+  }
+  .steps tr.gone .pick {
+    text-decoration: line-through;
   }
   /* listed from before the facet picks, but matched by none of the records now */
   tr.gone {

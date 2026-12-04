@@ -113,7 +113,7 @@
     <tbody>
       {#each rows as hit, i (i)}
         <tr class:expanded={expandedRow === i} onclick={(e) => toggleRow(i, e)}
-          >{#each columns as c (c)}<td
+          >{#each columns as c (c)}<td class:guid={GUID_COLUMNS.has(c) && !Array.isArray(hit[c])}
               >{#if JSON_COLUMNS.has(c)}{@const nested = jsonRows(
                   hit[c],
                 )}{#if !nested.length}{:else if expandedRow === i}{@render nestedTable(nested, `${i}-${c}`)}{:else}<span
@@ -151,7 +151,8 @@
     text-overflow: ellipsis;
   }
   /* wraps within the same column width — the row grows to fit, nothing else does */
-  tr.expanded > td {
+  /* a lone guid never needs wrapping, and a wrappable cell's width rounds up a pixel, nudging the column */
+  tr.expanded > td:not(.guid) {
     white-space: normal;
     overflow: visible;
     overflow-wrap: anywhere;

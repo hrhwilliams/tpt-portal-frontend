@@ -1,7 +1,7 @@
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
-import { hasNegatedRow, toParams } from "$lib/query";
+import { toParams, usesAdvanced } from "$lib/query";
 import { EMPTY_QUERY, type SearchQuery } from "$lib/types";
 
 export type Navigate = (search: string, opts?: Parameters<typeof goto>[1]) => Promise<void>;
@@ -18,7 +18,7 @@ export class SearchQueryState {
   ) {
     this.#goto = navigate;
     this.#query = untrack(() => structuredClone(getQuery()));
-    this.#advanced = untrack(() => this.#usesAdvanced(getQuery()));
+    this.#advanced = untrack(() => usesAdvanced(getQuery()));
     this.#lastSent = untrack(() => toParams(getQuery()).toString());
 
     // a navigation the form did not make, such as a pasted URL, replaces the query
@@ -26,7 +26,7 @@ export class SearchQueryState {
       const incoming = toParams(getQuery()).toString();
       if (incoming === this.#lastSent) return;
       this.#query = structuredClone(getQuery());
-      this.#advanced = this.#usesAdvanced(getQuery());
+      this.#advanced = usesAdvanced(getQuery());
       this.#lastSent = incoming;
     });
 
@@ -47,10 +47,6 @@ export class SearchQueryState {
       }, 500);
       return () => clearTimeout(timer);
     });
-  }
-
-  #usesAdvanced(s: SearchQuery): boolean {
-    return hasNegatedRow(s) || s.parts.some((a) => a.negated) || s.attr_op === "or" || s.method.trim() !== "";
   }
 
   #navigate(params: URLSearchParams, opts?: Parameters<typeof goto>[1]) {

@@ -1,4 +1,4 @@
-import type { Schema, Summary, Taxon } from "./types.ts";
+import type { FilterStep, Schema, Summary, Taxon } from "./types.ts";
 
 /** A failed request, as plain data so a load can return it. `id` comes with a 500 and identifies it in the server's logs. */
 export type Failure = { message: string; status?: number; id?: string };
@@ -77,6 +77,8 @@ export type SearchResult = {
   /** the order the records' columns should be shown in */
   columns: string[];
   matched: number;
+  /** how each filter narrowed the matched records; `relations` has none */
+  steps: FilterStep[];
 };
 
 /**
@@ -91,7 +93,7 @@ export async function search(
   const body = await request<{
     records: Record<string, unknown>[];
     column_order?: string[];
-    summary: { matched: number };
+    summary: { matched: number; steps?: FilterStep[] };
   }>(fetch, `${path}?${params}`);
 
   return {
@@ -99,6 +101,7 @@ export async function search(
     // older responses have no column_order; fall back to the record's own key order
     columns: body.column_order ?? Object.keys(body.records[0] ?? {}),
     matched: body.summary.matched,
+    steps: body.summary.steps ?? [],
   };
 }
 

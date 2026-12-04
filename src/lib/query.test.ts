@@ -6,10 +6,13 @@ import {
   fromParams,
   isEmpty,
   isPicked,
+  partAttributeTypes,
   requestParams,
+  setPartValues,
   splitPipes,
   toParams,
   togglePick,
+  usesAdvanced,
 } from "./query.ts";
 import { filterKey } from "./facets.ts";
 import { EMPTY_QUERY, type SearchQuery, type TaxonPair } from "./types.ts";
@@ -103,6 +106,74 @@ describe("part round trip", () => {
     expect(q.parts).toEqual(parts);
     expect(q.otherAttributes).toEqual([]);
     expect(isEmpty(q)).toBe(false);
+  });
+
+  it("carries a part's attributes after `;`", () => {
+    const parts = [
+      {
+        type: "part_name",
+        values: ["tissue"],
+        negated: false,
+        attributes: [
+          { type: "preservation", values: ["formalin-fixed | ethanol 70%", "frozen"], negated: false },
+          { type: "part modifier", values: ["a;b"], negated: true },
+        ],
+      },
+    ];
+    const p = toParams({ ...EMPTY_QUERY, parts });
+    expect(p.get("part")).toBe(
+      "part_name|tissue;preservation|formalin-fixed \\| ethanol 70%|frozen;!part modifier|a\\;b",
+    );
+    expect(fromParams(p).parts).toEqual(parts);
+  });
+
+  it("reads part links from before part attributes unchanged", () => {
+    const p = new URLSearchParams("part=part_name|tissue|skull&part=!disposition|on loan");
+    expect(toParams(fromParams(p)).toString()).toBe(p.toString());
+  });
+
+  it("offers the attribute types recorded for any picked part name, or all when none is picked", () => {
+    const type = (id: string) => ({ id, label: id, description: "", vocabulary: null, units_table: null });
+    const schema = {
+      part_attribute_types: ["preservation", "volume", "weight"].map(type),
+      part_attribute_types_by_part: { RNA: ["volume", "preservation"], skull: ["weight"] },
+    };
+    const offered = (part: { type: string; values: string[] }) =>
+      partAttributeTypes(schema, { ...part, negated: false }).map((t) => t.id);
+
+    expect(offered({ type: "part_name", values: [] })).toEqual(["preservation", "volume", "weight"]);
+    expect(offered({ type: "part_name", values: ["RNA"] })).toEqual(["preservation", "volume"]);
+    expect(offered({ type: "part_name", values: ["RNA", "skull"] })).toEqual(["preservation", "volume", "weight"]);
+    expect(offered({ type: "part_name", values: ["unrecorded"] })).toEqual([]);
+    expect(offered({ type: "disposition", values: ["on loan"] })).toEqual(["preservation", "volume", "weight"]);
+  });
+
+  it("drops a part's attribute rows whose type its new part names do not offer", () => {
+    const type = (id: string) => ({ id, label: id, description: "", vocabulary: null, units_table: null });
+    const schema = {
+      part_attribute_types: ["preservation", "weight"].map(type),
+      part_attribute_types_by_part: { RNA: ["preservation"], skull: ["weight"] },
+    };
+    const part = {
+      type: "part_name",
+      values: ["RNA", "skull"],
+      negated: false,
+      attributes: [
+        { type: "preservation", values: ["frozen"], negated: false },
+        { type: "weight", values: [], negated: false },
+        { type: "", values: [], negated: false },
+      ],
+    };
+
+    setPartValues(schema, part, ["skull"]);
+    expect(part.values).toEqual(["skull"]);
+    expect(part.attributes.map((a) => a.type)).toEqual(["weight", ""]);
+  });
+
+  it("leaves `;` as text in attribute rows", () => {
+    expect(fromParams(new URLSearchParams("attr=remarks|a;b")).otherAttributes).toEqual([
+      { type: "remarks", values: ["a;b"], negated: false },
+    ]);
   });
 });
 
@@ -396,5 +467,17 @@ describe("canPickTaxon", () => {
     const sn = (name: string) => ({ ...row("scientific_name", name), relations: ["host of parasite"] });
     expect(canPickTaxon(with_(sn("Myodes gapperi"), sn("Myodes rutilus")))).toBe(true);
     expect(canPickTaxon(with_(sn("Myodes gapperi"), { ...sn("Myodes rutilus"), relations: [] }))).toBe(false);
+  });
+});
+
+describe("usesAdvanced", () => {
+  const advanced = (url: string) => usesAdvanced(fromParams(new URLSearchParams(url)));
+
+  it("holds for anything only the advanced controls set", () => {
+    expect(advanced("attr=!detected|Borrelia")).toBe(true);
+    expect(advanced("part=!part_name|skull")).toBe(true);
+    expect(advanced("attr=sex&attr=age&attr_op=or")).toBe(true);
+    expect(advanced("attr=detected&method=pcr")).toBe(true);
+    expect(advanced("attr=detected|Borrelia&part=part_name|skull")).toBe(false);
   });
 });

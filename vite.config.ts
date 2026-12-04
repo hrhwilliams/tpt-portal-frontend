@@ -3,7 +3,7 @@ import adapter from "@sveltejs/adapter-netlify";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vite";
 
-const apiBase = process.env.API_BASE ?? "https://ocellus.bnhm.berkeley.edu/arctos-reciprocal-relationship-portal";
+const apiBase = process.env.API_BASE ?? "http://127.0.0.1:8080";
 
 export default defineConfig({
   define: { __API_BASE__: JSON.stringify(apiBase + "/api/duckdb") },

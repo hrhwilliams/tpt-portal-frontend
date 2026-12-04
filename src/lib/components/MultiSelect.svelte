@@ -25,6 +25,7 @@
   let open = $state(false);
   let filter = $state("");
   let root: HTMLDivElement | undefined = $state();
+  let filterEl: HTMLInputElement | undefined = $state();
 
   const shown = $derived.by(() => {
     const f = filter.trim().toLowerCase();
@@ -45,6 +46,9 @@
     } else {
       selected = optionOf(value).exclusive ? [value] : [...selected, value];
     }
+    // a click focuses the box and re-sorts the list, which drops focus; hand it back to the filter
+    // once that settles so typing keeps filtering. Space keeps focus on the box for keyboard users.
+    if (byPointer) requestAnimationFrame(() => filterEl?.focus());
   }
 
   function close() {
@@ -52,14 +56,21 @@
     filter = "";
   }
 
+  let byPointer = false;
   function onDocPointerDown(e: PointerEvent) {
+    byPointer = true;
     if (open && root && !root.contains(e.target as Node)) {
       close();
     }
   }
 
   function onDocKeyDown(e: KeyboardEvent) {
-    if (open && e.key === "Escape") {
+    byPointer = false;
+    if (!open) return;
+    if (e.key === "Escape") close();
+    // Enter in the filter or on a checkbox closes the panel instead of submitting the form; buttons keep their own Enter
+    if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement) && root?.contains(e.target as Node)) {
+      e.preventDefault();
       close();
     }
   }
@@ -85,12 +96,13 @@
   </button>
 
   {#if open}
-    <div class="panel floating-panel" id={`${id}-list`}>
+    <div class="dropdown floating-panel" id={`${id}-list`}>
       <div class="bar">
         <input
           type="text"
           class="filter"
           autocomplete="off"
+          bind:this={filterEl}
           {@attach (el) => el.focus()}
           bind:value={filter}
           placeholder={filterPlaceholder}
@@ -156,7 +168,7 @@
     color: var(--muted);
     font-size: 0.7rem;
   }
-  .panel {
+  .dropdown {
     margin-top: 2px;
     padding: 0.4rem;
     max-height: 16rem;

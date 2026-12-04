@@ -9,6 +9,7 @@
  * (then trim `collectors`; the full list is ~2 MB)
  */
 import { createServer } from "node:http";
+import { TAXON } from "../src/lib/query.ts";
 import schema from "./fixtures/schema.json";
 
 const empty = { matched: 0, distinct: { taxa: 0, localities: 0, collectors: 0 }, years: null };
@@ -63,14 +64,12 @@ const routes: Record<string, (url: URL) => unknown> = {
   "/api/duckdb/relations": () => ({ records: [], column_order: [], summary: { context: 0, matched: 0 } }),
   // the taxa facet narrows to the scientific names searched, as the service's does
   "/api/duckdb/summary": (url) => {
-    const names = url.searchParams
-      .getAll("taxon")
-      .filter((t) => t.startsWith("scientific_name|"))
-      .map((t) => t.split("|")[1]);
+    const taxa = url.searchParams.getAll("taxon").map(TAXON.decode);
+    const names = taxa.flatMap((t) => (t?.rank === "scientific_name" ? [t.name] : []));
     const facet = names.length ? speciesFacet.filter((t) => names.includes(t.value)) : speciesFacet;
     const synonymsAsked = url.searchParams.get("synonyms") === "yes";
     // any other genus answers as a synonym of Sorex
-    const searched = url.searchParams.get("taxon")?.split("|")[1] ?? "Sorex";
+    const searched = taxa[0]?.name || "Sorex";
     return {
       records: { ...block, facets: { ...block.facets, taxa: facet } },
       related: [],

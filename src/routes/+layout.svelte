@@ -1,5 +1,8 @@
 <script lang="ts">
   import favicon from "$lib/assets/favicon.svg";
+  import arctos from "$lib/assets/arctos.svg";
+  import "@fontsource-variable/inter";
+  import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
   import { browser } from "$app/environment";
   import { resolve } from "$app/paths";
 
@@ -24,10 +27,11 @@
 
 <svelte:head>
   <link rel="icon" href={favicon} />
+  <link rel="preload" href={interLatin} as="font" type="font/woff2" crossorigin="anonymous" />
 </svelte:head>
 
 <header>
-  <a class="brand" href={resolve("/")}>Arctos reciprocal relationship portal</a>
+  <a class="brand" href={resolve("/")}><img class="logo" src={arctos} alt="" />Arctos reciprocal relationship portal</a>
   <nav><a href={resolve("/search")}>Search</a></nav>
   <button type="button" class="theme" onclick={toggleTheme} aria-pressed={dark}>
     {dark ? "Light" : "Dark"} mode
@@ -39,7 +43,17 @@
 </main>
 
 <footer>
-  Created using Arctos data. Visit <a target="_blank" href="https://arctosdb.org/about/">https://arctosdb.org/about ↗</a> to learn more. Submit bug reports to <a target="_blank" href="https://github.com/ArctosDB/reciprocal-relationship-portal/issues">https://github.com/ArctosDB/reciprocal-relationship-portal/issues ↗</a>.
+  <span>
+    Created using Arctos data. Visit <a target="_blank" href="https://arctosdb.org/about/"
+      >https://arctosdb.org/about ↗</a
+    > to learn more.
+  </span>
+  <span>
+    Submit bug reports to
+    <a target="_blank" href="https://github.com/ArctosDB/reciprocal-relationship-portal/issues"
+      >https://github.com/ArctosDB/reciprocal-relationship-portal/issues ↗</a
+    >.
+  </span>
 </footer>
 
 <style>
@@ -53,6 +67,8 @@
     --accent: #3b6ea5;
     --accent-soft: #dbe7f3;
     color-scheme: light;
+    /* one 15px/1.5 line + input padding + border; shared by inputs, selects and the row remove button */
+    --control-h: calc(22.5px + 0.7rem + 2px);
   }
   :global(:root[data-theme="dark"]) {
     --bg: #16181a;
@@ -67,9 +83,6 @@
   :global(*, *::before, *::after) {
     box-sizing: border-box;
   }
-  :global(html, body) {
-    height: 100%;
-  }
   :global(body) {
     margin: 0;
     display: flex;
@@ -78,10 +91,16 @@
     background: var(--bg);
     color: var(--fg);
     font:
-      15px/1.5 system-ui,
-      -apple-system,
-      "Segoe UI",
+      350 15px/1.5 "Inter Variable",
+      Arial,
       sans-serif;
+  }
+  header {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-weight: 400;
+  }
+  :global(h1, h2, h3, h4, h5, h6, legend:not(.lbl)) {
+    font-family: "Inter Variable", system-ui, sans-serif;
   }
   :global(input, select, button) {
     font: inherit;
@@ -91,9 +110,28 @@
     border-radius: 5px;
     padding: 0.35rem 0.45rem;
   }
+
+  :global(select, input:not([type="checkbox"], [type="radio"])) {
+    height: var(--control-h);
+  }
+
   :global(button) {
     cursor: pointer;
+    background-color: var(--btn-bg, var(--panel));
+  }
+  :global(.panel) {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 0.8rem 1rem;
     background: var(--panel);
+    --btn-bg: var(--bg);
+  }
+  :global(.panel.errors) {
+    border-color: #b4544a;
+  }
+  /* a tint over whatever background the button has; the multiselect trigger acts as a select, which has no hover */
+  :global(button:not(.trigger, :disabled):hover) {
+    background-image: linear-gradient(color-mix(in srgb, var(--fg) 7%, transparent) 0 0);
   }
   :global(button.primary) {
     background: var(--accent);
@@ -102,7 +140,7 @@
     font-weight: 600;
     padding: 0.4rem 1.1rem;
   }
-  :global(input:disabled, select:disabled) {
+  :global(input:disabled, select:disabled, button:disabled) {
     opacity: 0.5;
     cursor: not-allowed;
   }
@@ -117,19 +155,10 @@
     flex-direction: column;
     gap: 0.4rem;
   }
-  :global(form label) {
+  :global(form label, .field) {
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
-  }
-  :global(.row) {
-    display: flex;
-    gap: 0.6rem;
-    align-items: flex-end;
-    padding: 0.5rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--panel);
   }
   :global(.grow) {
     flex: 1;
@@ -138,21 +167,6 @@
   :global(.lbl) {
     font-size: 0.75rem;
     color: var(--muted);
-  }
-  :global(.op) {
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: var(--muted);
-    letter-spacing: 0.06em;
-    padding-left: 0.5rem;
-  }
-  :global(.rm) {
-    padding: 0.3rem 0.6rem;
-    line-height: 1;
-    font-size: 1.1rem;
-  }
-  :global(.add) {
-    align-self: flex-start;
   }
   :global(.note) {
     margin: 0.5rem 0 0;
@@ -214,11 +228,19 @@
     color: var(--muted);
   }
   header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: var(--bg);
     display: flex;
     gap: 1.5rem;
     align-items: baseline;
     padding: 0.7rem 1.2rem;
     border-bottom: 1px solid var(--line);
+  }
+  /* jumps to an anchor, such as the results, land below the sticky header */
+  :global(html) {
+    scroll-padding-top: 3.5rem;
   }
   .brand {
     font-weight: 700;
@@ -238,11 +260,21 @@
     padding: 1.2rem;
   }
   footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.4rem 1.5rem;
     padding: 0.9rem 1.2rem;
     border-top: 1px solid var(--line);
     font-size: 0.82rem;
   }
   footer a {
     color: var(--muted);
+  }
+  /* ~80% of the header's height; negative margins keep it from growing the line */
+  .logo {
+    height: 2.4rem;
+    margin: -0.6rem 0.5rem -0.6rem 0;
+    vertical-align: middle;
   }
 </style>
