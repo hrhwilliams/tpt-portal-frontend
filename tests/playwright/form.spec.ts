@@ -425,7 +425,7 @@ test("a composed search reaches the URL and the query", async ({ page }) => {
 
   const attrs = detectionAttrs(page);
   await attrs.getByRole("button", { name: "+ Add attribute" }).click();
-  await attrs.getByLabel("Attribute").selectOption("detected");
+  await attrs.getByLabel("Attribute", { exact: true }).selectOption("detected");
 
   // controlled vocabulary -> MultiSelect, so several values can be picked
   await attrs.getByRole("button", { name: "Any value" }).click();
@@ -443,7 +443,7 @@ test("several values on one attribute row OR together", async ({ page }) => {
 
   const attrs = detectionAttrs(page);
   await attrs.getByRole("button", { name: "+ Add attribute" }).click();
-  await attrs.getByLabel("Attribute").selectOption("detected");
+  await attrs.getByLabel("Attribute", { exact: true }).selectOption("detected");
   await attrs.getByRole("button", { name: "Any value" }).click();
   await attrs.getByRole("checkbox", { name: "ectoparasite: flea" }).check();
   await attrs.getByRole("checkbox", { name: "ectoparasite: louse" }).check();
@@ -458,7 +458,7 @@ test("a free-text attribute type keeps a single text input", async ({ page }) =>
 
   const attrs = otherAttrs(page);
   await attrs.getByRole("button", { name: "+ Add attribute" }).click();
-  await attrs.getByLabel("Attribute").selectOption("age");
+  await attrs.getByLabel("Attribute", { exact: true }).selectOption("age");
 
   await expect(attrs.getByRole("button", { name: "Any value" })).toHaveCount(0);
   await attrs.getByLabel(/^Value/).fill("adult");
@@ -472,7 +472,7 @@ test("an attribute with no value searches for the type alone", async ({ page }) 
 
   const attrs = detectionAttrs(page);
   await attrs.getByRole("button", { name: "+ Add attribute" }).click();
-  await attrs.getByLabel("Attribute").selectOption("examined for");
+  await attrs.getByLabel("Attribute", { exact: true }).selectOption("examined for");
   await page.getByRole("button", { name: "Search", exact: true }).click();
 
   await expect(page).toHaveURL(/attr=examined\+for(&|$)/);

@@ -285,7 +285,8 @@
     font-weight: 600;
   }
   .pick[aria-pressed="true"]::before {
-    content: "✓ ";
+    /* alt text "": aria-pressed already says it is picked */
+    content: "✓ " / "";
   }
   /* every step is on until toggled; only the facets mark their picks */
   .steps .pick[aria-pressed="true"] {
