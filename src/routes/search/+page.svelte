@@ -213,7 +213,13 @@
 
   <fieldset>
     <legend>Other record attributes</legend>
-    <AttributeRows bind:rows={otherRows, setOtherRows} op={q.attr_op} {advanced} schema={data.schema} types={otherTypes} />
+    <AttributeRows
+      bind:rows={otherRows, setOtherRows}
+      op={q.attr_op}
+      {advanced}
+      schema={data.schema}
+      types={otherTypes}
+    />
   </fieldset>
 
   <fieldset>

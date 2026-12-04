@@ -430,7 +430,9 @@ export function isEmpty(q: SearchQuery): boolean {
 
 const withoutRow = <T>(rows: T[], kind: RowKind<T>, raw: string | null) => rows.filter((r) => kind.encode(r) !== raw);
 
-const withoutAttribute = (q: SearchQuery, raw: string | null) => ({ attributes: withoutRow(q.attributes, ATTRIBUTE, raw) });
+const withoutAttribute = (q: SearchQuery, raw: string | null) => ({
+  attributes: withoutRow(q.attributes, ATTRIBUTE, raw),
+});
 
 /** For each kind of filter step, the query without that filter. `all` has no filter to take out. */
 const STEP_FILTERS: Record<string, (q: SearchQuery, raw: string | null) => Partial<SearchQuery>> = {
