@@ -4,6 +4,7 @@
   import AttributeRows from "$lib/components/AttributeRows.svelte";
   import FailureText from "$lib/components/FailureText.svelte";
   import CollectorCombobox from "$lib/components/CollectorCombobox.svelte";
+  import LocalityCombobox from "$lib/components/LocalityCombobox.svelte";
   import MultiSelect from "$lib/components/MultiSelect.svelte";
   import TaxonRows from "$lib/components/TaxonRows.svelte";
   import { DETECTION_ATTRIBUTE_TYPE_IDS, NULL_TYPE, hasNegatedRow } from "$lib/query";
@@ -115,10 +116,10 @@
           filterPlaceholder="Type to filter {data.schema.guid_prefixes.length} collections…"
         />
       </div>
-      <label>
-        <span class="lbl">Locality</span>
-        <input type="text" bind:value={q.locality} autocomplete="off" placeholder="Any locality string" />
-      </label>
+      <div class="field">
+        <label class="lbl" for="locality">Locality</label>
+        <LocalityCombobox id="locality" bind:value={q.locality} />
+      </div>
       <div class="field">
         <span class="lbl">Country</span>
         <MultiSelect

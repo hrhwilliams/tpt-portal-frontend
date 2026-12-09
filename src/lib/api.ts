@@ -1,4 +1,4 @@
-import type { FilterStep, Schema, Summary, Taxon } from "./types.ts";
+import type { CountedValue, FilterStep, Schema, Summary, Taxon } from "./types.ts";
 
 /** A failed request, as plain data so a load can return it. `id` comes with a 500 and identifies it in the server's logs. */
 export type Failure = { message: string; status?: number; id?: string };
@@ -119,6 +119,15 @@ export async function getTaxa(
   const body = await request<{ matches: Taxon[] }>(fetch, `taxa?q=${encodeURIComponent(q)}&limit=10${rankParam}`, {
     signal: opts.signal,
   });
+  return body.matches;
+}
+
+export async function getLocalities(
+  fetch: typeof globalThis.fetch,
+  q: string,
+  signal?: AbortSignal,
+): Promise<CountedValue[]> {
+  const body = await request<{ matches: CountedValue[] }>(fetch, `localities?q=${encodeURIComponent(q)}`, { signal });
   return body.matches;
 }
 

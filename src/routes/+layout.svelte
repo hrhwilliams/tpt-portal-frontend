@@ -32,7 +32,7 @@
 
 <header>
   <a class="brand" href={resolve("/")}><img class="logo" src={arctos} alt="" />Arctos reciprocal relationship portal</a>
-  <nav><a href={resolve("/search")}>Search</a> <a href={resolve("/examples")}>Examples</a></nav>
+  <nav><a href={resolve("/search")}>Search</a></nav>
   <button type="button" class="theme" onclick={toggleTheme} aria-pressed={dark}>
     {dark ? "Light" : "Dark"} mode
   </button>

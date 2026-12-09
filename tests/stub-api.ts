@@ -100,6 +100,7 @@ const routes: Record<string, (url: URL) => unknown> = {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     return { matches: taxa.filter((t) => t.name.toLowerCase().startsWith(q)) };
   },
+  "/api/duckdb/localities": () => ({ matches: [] }),
 };
 
 createServer((req, res) => {
