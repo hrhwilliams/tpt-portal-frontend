@@ -6,7 +6,6 @@
  *
  * Refresh the fixture when the schema changes shape:
  *   curl https://ocellus.bnhm.berkeley.edu/arctos-reciprocal-relationship-portal/api/duckdb/schema > tests/fixtures/schema.json
- * (then trim `collectors`; the full list is ~2 MB)
  */
 import { createServer } from "node:http";
 import { TAXON } from "../src/lib/query.ts";
@@ -101,6 +100,7 @@ const routes: Record<string, (url: URL) => unknown> = {
     return { matches: taxa.filter((t) => t.name.toLowerCase().startsWith(q)) };
   },
   "/api/duckdb/localities": () => ({ matches: [] }),
+  "/api/duckdb/collectors": () => ({ matches: [] }),
 };
 
 createServer((req, res) => {

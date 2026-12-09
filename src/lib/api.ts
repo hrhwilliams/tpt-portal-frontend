@@ -131,6 +131,15 @@ export async function getLocalities(
   return body.matches;
 }
 
+export async function getCollectors(
+  fetch: typeof globalThis.fetch,
+  q: string,
+  signal?: AbortSignal,
+): Promise<CountedValue[]> {
+  const body = await request<{ matches: CountedValue[] }>(fetch, `collectors?q=${encodeURIComponent(q)}`, { signal });
+  return body.matches;
+}
+
 export function downloadUrl(params: URLSearchParams): string {
   return `${__API_BASE__}/download?${params}`;
 }

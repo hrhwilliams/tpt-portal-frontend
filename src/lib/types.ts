@@ -42,7 +42,6 @@ export type Schema = {
   vocabularies: Record<string, VocabValue[]>;
   countries: CountedValue[];
   states: CountedValue[];
-  collectors: CountedValue[];
   relations: { value: string; description: string }[];
   guid_prefixes: GuidPrefix[];
   sorts: { id: string; label: string }[];

@@ -1,15 +1,12 @@
 <script lang="ts">
   import Combobox, { type Match } from "./Combobox.svelte";
-  import type { CountedValue } from "$lib/types";
+  import { getCollectors } from "$lib/api";
 
-  let { value = $bindable(), options, id }: { value: string; options: CountedValue[]; id?: string } = $props();
+  let { value = $bindable(), id }: { value: string; id?: string } = $props();
 
-  function search(q: string): Match[] {
-    return options
-      .filter((o) => o.value.toLowerCase().includes(q.toLowerCase()))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 10)
-      .map((o) => ({ key: o.value, label: o.value, count: o.count }));
+  async function search(q: string, signal: AbortSignal): Promise<Match[]> {
+    const matches = await getCollectors(fetch, q, signal);
+    return matches.map((m) => ({ key: m.value, label: m.value, count: m.count }));
   }
 </script>
 

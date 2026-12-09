@@ -146,7 +146,7 @@
       </div>
       <div class="field">
         <label class="lbl" for="collector">Collector</label>
-        <CollectorCombobox id="collector" bind:value={q.agent} options={data.schema.collectors} />
+        <CollectorCombobox id="collector" bind:value={q.agent} />
       </div>
       <label>
         <span class="lbl">Collected from</span>
