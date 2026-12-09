@@ -87,6 +87,36 @@
   </div>
 {/snippet}
 
+{#snippet filters()}
+  {#if steps.rows.length > 1}
+    <section>
+      <h3>Filters</h3>
+      <table class="steps">
+        <tbody>
+          {#each steps.rows as s (`${s.kind}|${s.raw}`)}
+            <tr class:gone={s.off}>
+              <td>
+                {#if s.toggleable}
+                  <button
+                    type="button"
+                    class="pick"
+                    aria-pressed={!s.off}
+                    title={s.off ? "Turn this filter back on" : "Turn this filter off"}
+                    onclick={() => steps.toggle(s)}>{s.label}</button
+                  >
+                {:else}
+                  <em>{s.label}</em>
+                {/if}
+              </td>
+              <td class="n">{s.remaining === null ? "—" : n(s.remaining)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </section>
+  {/if}
+{/snippet}
+
 {#snippet block(title: string, b: SummaryBlock, tab: string, pickable = false)}
   {@const links = exports(tab)}
   <section>
@@ -115,6 +145,7 @@
         {/if}
       {/each}
     </div>
+    {#if pickable}{@render filters()}{/if}
   </section>
 {/snippet}
 
@@ -155,33 +186,6 @@
   {/if}
   {#if summary.description || summary.synonyms}
     <hr />
-  {/if}
-  {#if steps.rows.length > 1}
-    <section>
-      <h3>Filters</h3>
-      <table class="steps">
-        <tbody>
-          {#each steps.rows as s (`${s.kind}|${s.raw}`)}
-            <tr class:gone={s.off}>
-              <td>
-                {#if s.toggleable}
-                  <button
-                    type="button"
-                    class="pick"
-                    aria-pressed={!s.off}
-                    title={s.off ? "Turn this filter back on" : "Turn this filter off"}
-                    onclick={() => steps.toggle(s)}>{s.label}</button
-                  >
-                {:else}
-                  <em>{s.label}</em>
-                {/if}
-              </td>
-              <td class="n">{s.remaining === null ? "—" : n(s.remaining)}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </section>
   {/if}
   {@render block("Records", summary.records, "records", true)}
   {#each related as r (r.relation)}
