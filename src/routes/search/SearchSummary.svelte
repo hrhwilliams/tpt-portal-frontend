@@ -43,13 +43,13 @@
   ];
 
   const n = (v: number) => v.toLocaleString();
-  const years = (b: SummaryBlock) =>
-    b.years === null ? "—" : b.years.min === b.years.max ? String(b.years.min) : `${b.years.min}–${b.years.max}`;
+  // shortcut: only taxa has a distinct count that matches its facet; add the rest when the service counts them
+  const distinct = (b: SummaryBlock, name: FacetName) => (name === "taxa" ? b.distinct.taxa : undefined);
 </script>
 
 <!-- `filter` makes each value toggle in the query; only the matched records'
      facets get one, since the filters narrow those and not the related records -->
-{#snippet facet(title: string, rows: FacetRow[], filter?: FacetName)}
+{#snippet facet(title: string, rows: FacetRow[], total: number | undefined, filter?: FacetName)}
   <div class="facet">
     <h4>{title}</h4>
     {#if rows.length}
@@ -78,6 +78,9 @@
                 <td class="n">{n(r.count)}</td>
               </tr>
             {/each}
+            {#if total !== undefined}
+              <tr class="total"><td colspan="2">({n(total)} distinct values)</td></tr>
+            {/if}
           </tbody>
         </table>
       </div>
@@ -125,23 +128,13 @@
       <a class="link" href={links.csv} rel="external">Export as CSV</a>
       <a class="link" href={links.map} target="_blank" rel="external noreferrer">Map in BerkeleyMapper ↗</a>
     </h3>
-    <dl class="stats">
-      <div>
-        <dt>Distinct taxa</dt>
-        <dd>{n(b.distinct.taxa)}</dd>
-      </div>
-      <div>
-        <dt>Collected</dt>
-        <dd>{years(b)}</dd>
-      </div>
-    </dl>
     <div class="facets">
       {#each COLUMNS as [name, title] (name)}
         {@const rows = b.facets[name]}
         {#if pickable && picks.pickable(name)}
-          {@render facet(title, picks.rows(name, rows), name)}
+          {@render facet(title, picks.rows(name, rows), distinct(b, name), name)}
         {:else}
-          {@render facet(title, facetRows(rows))}
+          {@render facet(title, facetRows(rows), distinct(b, name))}
         {/if}
       {/each}
     </div>
@@ -235,21 +228,6 @@
   .synonyms {
     font-size: 0.85rem;
   }
-  .stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1.2rem;
-    margin: 0 0 0.8rem;
-  }
-  dt {
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-  dd {
-    margin: 0;
-    font-size: 1.1rem;
-    font-weight: 600;
-  }
   /* at most five across: no column narrower than a fifth of the row */
   .facets {
     --gap: 1rem;
@@ -257,10 +235,10 @@
     grid-template-columns: repeat(auto-fit, minmax(max(13rem, calc((100% - 4 * var(--gap)) / 5)), 1fr));
     gap: var(--gap);
   }
-  /* ten single-line rows (a line plus the cells' padding); the rest scroll */
+  /* the service's ten values plus the distinct-values row, single-line (a line plus the cells' padding); the rest scroll */
   .rows {
     font-size: 0.8rem;
-    max-height: calc(10 * (1lh + 0.3rem));
+    max-height: calc(11 * (1lh + 0.3rem));
     overflow-y: auto;
   }
   table {
@@ -274,6 +252,10 @@
   td {
     padding: 0.15rem 0.4rem;
     overflow-wrap: anywhere;
+  }
+  tr.total td {
+    font-style: italic;
+    color: var(--muted);
   }
   .pick {
     all: unset;

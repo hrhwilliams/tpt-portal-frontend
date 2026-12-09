@@ -93,7 +93,11 @@
 
 <h1>Arctos Reciprocal Relationship Portal</h1>
 <p class="snapshot">
-  Data current as of {data.schema.snapshot_date}.
+  <!-- UTC: a bare date parses as UTC midnight, which is the day before west of Greenwich -->
+  Data current as of
+  <time datetime={data.schema.snapshot_date}
+    >{new Date(data.schema.snapshot_date).toLocaleDateString(undefined, { dateStyle: "long", timeZone: "UTC" })}</time
+  >.
 </p>
 
 <form
